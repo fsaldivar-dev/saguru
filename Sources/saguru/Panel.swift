@@ -78,6 +78,8 @@ final class PanelController: NSObject, NSApplicationDelegate {
         drawerHost = host
         (backdrop, _) = makePanel(BackdropView())
         backdrop.ignoresMouseEvents = true
+        // The tray sits below the docked panel (which itself sits below the device), so it never covers the panel.
+        backdrop.level = .normal - 2
         // Developer builds lose the Accessibility permission whenever the signature changes, so it is
         // asked for at every launch that does not have it. macOS applies it after a relaunch.
 
@@ -157,7 +159,7 @@ final class PanelController: NSObject, NSApplicationDelegate {
         let shouldFloat = front == "com.apple.iphonesimulator" || NSApp.isActive
         if shouldFloat != floating {
             floating = shouldFloat
-            [rail, toast, overlay, handle, drawer].forEach { $0?.level = shouldFloat ? .floating : .normal }
+            [rail, toast, overlay, handle].forEach { $0?.level = shouldFloat ? .floating : .normal }
         }
         // Unfolded, the panel carries the tools and the button steps aside.
         if model.openTool != nil {
@@ -218,7 +220,16 @@ final class PanelController: NSObject, NSApplicationDelegate {
             } else if !drawer.isVisible {
                 drawer.orderFrontRegardless()
             }
-            if !floating, !above.contains(drawer.windowNumber) { drawer.order(.above, relativeTo: window.number) }
+            // Docked, the panel sits one level below the device, so the Simulator's own windows — above all its
+            // post-capture thumbnail (right-click → save as GIF) — show on top of it instead of being covered.
+            // Expanded, it is a full-screen takeover and floats above with the rest.
+            if expanded {
+                let level: NSWindow.Level = floating ? .floating : .normal
+                if drawer.level != level { drawer.level = level }
+                if !floating, !above.contains(drawer.windowNumber) { drawer.order(.above, relativeTo: window.number) }
+            } else if drawer.level != .normal - 1 {
+                drawer.level = .normal - 1
+            }
             // The tray behind both: around the two of them, or the whole screen when expanded.
             united = expanded ? visible.insetBy(dx: 12, dy: 12) : united.union(target)
         } else {
