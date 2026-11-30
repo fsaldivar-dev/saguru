@@ -86,8 +86,19 @@ final class CameraModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSam
     /// Degrees the picture leans away, top to bottom and side to side.
     @Published var pitch = 0.0 { didSet { if pitch != oldValue { renderImage() } } }
     @Published var yaw = 0.0 { didSet { if yaw != oldValue { renderImage() } } }
-    /// Fractions of the frame, right and down.
-    @Published var offset = CGSize.zero { didSet { if offset != oldValue { renderImage() } } }
+    /// Fractions of the frame, right and down. Clamped so the picture's centre always stays within the frame:
+    /// it can never be panned (by drag or the gyroscope) entirely out of view, which would leave only black
+    /// with no obvious way back.
+    @Published var offset = CGSize.zero {
+        didSet {
+            let clamped = CGSize(width: min(max(offset.width, -Self.maxPan), Self.maxPan),
+                                 height: min(max(offset.height, -Self.maxPan), Self.maxPan))
+            if clamped != offset { offset = clamped; return }
+            if offset != oldValue { renderImage() }
+        }
+    }
+    /// The most the picture may be panned off-centre, as a fraction of the frame (keeps its centre inside).
+    static let maxPan = 0.45
     /// Where the picture's corners fall in the frame (0…1, from the top left): top left, top right, bottom
     /// right, bottom left. The view draws its handles there.
     @Published private(set) var outline: [CGPoint] = []
