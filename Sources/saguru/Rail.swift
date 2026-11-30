@@ -153,13 +153,7 @@ struct ToolBar: View {
     var body: some View {
         HStack(spacing: 2) {
             RailButton(model: model, symbol: "chevron.left.2", name: tr("Plegar")) { model.openTool = nil }
-            if model.platform == .android {
-                // Hanging off an Android emulator or a phone's mirror: only the tools that work there.
-                separator
-                RailPopover(model: model, tool: .android, symbol: "candybarphone", name: "Android") { EmptyView() }
-            } else {
-                 contextTools
-            }
+            contextTools
             Spacer(minLength: 8)
             RailButton(model: model, symbol: model.expanded ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
                        name: model.expanded ? "Reducir el panel" : tr("Ampliar a pantalla completa"), active: model.expanded) { model.expanded.toggle() }
@@ -169,8 +163,7 @@ struct ToolBar: View {
         .padding(.vertical, 6)
     }
 
-    /// The tools for the iOS Simulator. The Android tool rides along, so its log is one click away even
-    /// while the panel hangs off the Simulator.
+    /// The tools for the iOS Simulator.
     @ViewBuilder private var contextTools: some View {
         ContextButton(model: model)
         separator
@@ -189,7 +182,6 @@ struct ToolBar: View {
         RailPopover(model: model, tool: .data, symbol: "externaldrive", name: tr("Datos de la app")) { EmptyView() }
         RailPopover(model: model, tool: .network, symbol: "network", name: tr("Red"), active: model.networkOpen) { EmptyView() }
         RailPopover(model: model, tool: .console, symbol: "terminal", name: tr("Registro"), active: model.console.unseen) { EmptyView() }
-        RailPopover(model: model, tool: .android, symbol: "candybarphone", name: "Android") { EmptyView() }
         separator
         RailPopover(model: model, tool: .grid, symbol: "grid", name: tr("Cuadrícula"), active: model.gridOn) { EmptyView() }
         RailButton(model: model, symbol: "ruler", name: tr("Reglas"), active: model.measuring) { model.toggleMeasuring() }

@@ -48,9 +48,6 @@ final class PanelController: NSObject, NSApplicationDelegate {
         let topLeft: CGRect
         /// Bottom-left origin (what AppKit uses).
         let frame: CGRect
-        var platform: Platform = .ios
-        /// For an Android window: an emulator, as opposed to a mirror of a phone.
-        var emulator = false
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -113,26 +110,16 @@ final class PanelController: NSObject, NSApplicationDelegate {
         }
         let (window, above) = found
         model.simulatorWindow = window.topLeft
-        if model.platform != window.platform {
-            model.platform = window.platform
-            // A tool from the other platform makes no sense here: fall back to the one that always fits.
-            if model.openTool != nil { model.openTool = window.platform == .android ? .android : .context }
-        }
-        if window.platform == .ios {
-            if sim == nil { model.refreshDevices() }
-            if window != sim, window.number != sim?.number {
-                // With several simulators open, the panel acts on the one it is attached to. macOS only tells
-                // which simulator a window shows to apps with Accessibility (or Screen Recording) permission.
-                if !window.title.isEmpty {
-                    model.select(windowTitle: window.title)
-                } else if let title = SimulatorAX.window(at: window.topLeft)?.title {
-                    model.select(windowTitle: title)
-                }
-                model.knowsWindowDevice = !window.title.isEmpty || SimulatorAX.trusted
+        if sim == nil { model.refreshDevices() }
+        if window != sim, window.number != sim?.number {
+            // With several simulators open, the panel acts on the one it is attached to. macOS only tells
+            // which simulator a window shows to apps with Accessibility (or Screen Recording) permission.
+            if !window.title.isEmpty {
+                model.select(windowTitle: window.title)
+            } else if let title = SimulatorAX.window(at: window.topLeft)?.title {
+                model.select(windowTitle: title)
             }
-        } else if window != sim, window.number != sim?.number {
-            // A new Android window: point the tool at the phone or emulator that window shows.
-            model.android.focus(onWindow: window.title, emulator: window.emulator)
+            model.knowsWindowDevice = !window.title.isEmpty || SimulatorAX.trusted
         }
         if window != sim {
             if window.topLeft.size != sim?.topLeft.size { screenOffset = nil }
@@ -321,17 +308,7 @@ final class PanelController: NSObject, NSApplicationDelegate {
         if !toast.isVisible { toast.orderFrontRegardless() }
     }
 
-    /// What a window owner belongs to, if Saguru can hang off it. Matched by the process name, which macOS
-    /// always gives; a window's title it only gives with Screen Recording, so nothing here depends on it.
-    /// `emulator` tells an Android emulator from a phone's mirror.
-    private static func platform(owner: String) -> (Platform, emulator: Bool)? {
-        if owner == "Simulator" { return (.ios, false) }
-        if owner == "Mirroru" || owner == "scrcpy" { return (.android, false) }
-        if owner.contains("qemu") || owner == "Emulator" { return (.android, true) }
-        return nil
-    }
-
-    /// Frontmost on-screen device window the panel can hang off. Needs no special permission.
+    /// Frontmost on-screen Simulator window, which the panel hangs off. Needs no special permission.
     /// `above` lists which of our own windows are stacked in front of it.
     private static func simulatorWindow(ignoring own: [Int]) -> (SimWindow, above: Set<Int>)? {
         guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
@@ -342,13 +319,13 @@ final class PanelController: NSObject, NSApplicationDelegate {
             let number = window[kCGWindowNumber as String] as? Int ?? 0
             let owner = window[kCGWindowOwnerName as String] as? String ?? ""
             let title = window[kCGWindowName as String] as? String ?? ""
-            // h > 200 and w > 150 keep it to a device screen: the emulator's thin side toolbar is dropped.
-            if let found = platform(owner: owner),
+            // Matched by the process name, which macOS always gives; h > 200 and w > 150 keep it to a device screen.
+            if owner == "Simulator",
                let bounds = window[kCGWindowBounds as String] as? [String: CGFloat],
                let w = bounds["Width"], let h = bounds["Height"], let x = bounds["X"], let y = bounds["Y"], h > 200, w > 150,
                NSScreen.screens.contains(where: { $0.frame.intersects(CGRect(x: x, y: primaryHeight - y - h, width: w, height: h)) }) {
                 let sim = SimWindow(number: number, title: title, topLeft: CGRect(x: x, y: y, width: w, height: h),
-                                    frame: CGRect(x: x, y: primaryHeight - y - h, width: w, height: h), platform: found.0, emulator: found.emulator)
+                                    frame: CGRect(x: x, y: primaryHeight - y - h, width: w, height: h))
                 return (sim, above)
             }
             if own.contains(number) { above.insert(number) }
