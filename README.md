@@ -19,6 +19,10 @@
   macOS 14+ · Xcode · Licencia MIT · Gratis y abierto
 </p>
 
+<p align="center">
+  <b><a href="docs/guia/README.md">Guía de usuario</a></b> · <a href="#instalar">Instalar</a> · <a href="#qué-hace">Qué hace</a> · <a href="#límites-conocidos">Límites</a>
+</p>
+
 ---
 
 **Saguru** (探る, «sondear») es un panel que se acopla a la ventana del Simulador de iOS y un CLI con las mismas
@@ -29,14 +33,37 @@ dispositivo real.
   <img src="assets/red.gif" alt="Saguru se despliega junto al Simulador y captura las peticiones de la app" width="900">
 </p>
 
-## Nuevo en 0.2: una cámara de pruebas que mueves con la mano
+## Lo más reciente: proyectos, mocks con varias respuestas y compartir
+
+<p align="center">
+  <img src="assets/guia/mocks.jpg" alt="Una ruta con varias respuestas" width="900">
+</p>
+
+- **Proyectos.** Mirar una app es una revisión temporal: empieza por defecto y no deja rastro. Si trabajas con ella
+  a diario, la guardas como proyecto y todo lo que configures para esa app (mocks, enlaces, notificaciones, cámara,
+  cuadrícula) se conserva y vuelve al elegirla. Cada app tiene lo suyo; nada es global.
+- **Mocks como en un servidor de mocks.** Una ruta con comodines (`/users/:id`, `/catalogo/*`) y varias respuestas:
+  por regla (según la query, una cabecera o el cuerpo), una tras otra o al azar. Una respuesta también puede ser la
+  red fallando: sin conexión, tiempo agotado o conexión perdida.
+- **Escenarios.** «Sin saldo», «servidor caído»: una situación con nombre que recuerda qué mocks están activos y qué
+  responde cada ruta, a un clic.
+- **Compartir un proyecto.** Un archivo para el resto del equipo. Antes de exportarlo, Saguru te muestra los tokens
+  y datos personales que lleva y puede cambiarlos por un token de prueba. Admite un hook propio que puede detener
+  la exportación.
+- **Permiso de cámara.** Preguntar, Permitir o Nunca, para probar el flujo de permiso denegado en el simulador.
+- **La red, sin alterar la app.** Con el agente dentro, la app sigue decidiendo si confía en un servidor, si sigue
+  una redirección y qué contraseña da, igual que sin Saguru.
+
+Todo está explicado paso a paso en la **[guía de usuario](docs/guia/README.md)**.
+
+## La cámara de pruebas que mueves con la mano
 
 <p align="center">
   <img src="assets/hero-0.2.jpg" alt="Saguru 0.2: varias imágenes, giroscopio y zoom" width="900">
 </p>
 
 Probar un flujo de captura siempre fue lo mismo: imprimir la credencial, sostener el teléfono, inclinarlo, buscar
-luz, repetir. Con Saguru 0.2 lo haces sentado, y en segundos:
+luz, repetir. Con Saguru lo haces sentado, y en segundos:
 
 - **Un caso por imagen.** Carga la credencial buena, la que no es una credencial y la que salió cortada. Cambias de
   una a otra con un clic (o ⌘1…⌘9) y tu app la recibe al instante, sin relanzar.
@@ -86,11 +113,16 @@ Cada petición con su método, estado, tiempo y tamaño. Petición y respuesta l
 y cuerpo: JSON coloreado y con números de línea, texto, imágenes y binarios. Vista del mensaje HTTP crudo, filtro de
 líneas y «Copiar cURL».
 
-Con **Crear mock**, una petición capturada se convierte en una respuesta guardada. Se edita como un único documento
-HTTP, con autocompletado de códigos de estado y cabeceras, y se aplica en la siguiente petición sin relanzar.
+Con la app capturada, sigue decidiendo ella si confía en un servidor, si sigue una redirección y qué contraseña da:
+el certificate pinning y los certificados de staging se comportan igual que sin Saguru.
+
+Con **Crear mock**, una petición capturada se convierte en una ruta con su respuesta; con **Nuevo mock** la escribes
+desde cero. Una ruta puede tener varias respuestas (cada una con su estado, cabeceras, cuerpo, espera y una regla
+opcional) o fallar como falla la red, y un **escenario** recuerda una situación completa. Se aplica en la siguiente
+petición, sin relanzar. Más en [Red y mocks](docs/guia/03-red-y-mocks.md).
 
 <p align="center">
-  <img src="assets/mock.gif" alt="Se crea un mock desde una petición, se cambia el estado a 503 y la app lo recibe" width="900">
+  <img src="assets/guia/pantallas/mocks.jpg" alt="Una ruta con dos respuestas, «disponible» y «agotado»" width="900">
 </p>
 
 ### Registro: la consola que pierdes fuera de Xcode
@@ -142,7 +174,7 @@ De paso, Saguru hace que Vision lea códigos de barras en el simulador, donde po
 | | **Galería** | Las fotos y videos del simulador: añadir (botón o arrastrando), seleccionar varias, exportar a Finder y eliminar |
 | | **Deep links** | Abre URLs y deep links. Muestra los esquemas y dominios que declara la app, y guarda favoritos e historial por app |
 | | **Ubicación** | Un mapa donde eliges el punto con un clic, buscador de lugares y coordenadas editables |
-| | **Permisos** | Los permisos que la app declara y su estado real, en una cuadrícula: Preguntar, Limitado, Permitir o Nunca |
+| | **Permisos** | Los permisos que la app declara y su estado real, en una cuadrícula: Preguntar, Limitado, Permitir o Nunca. Incluye el de la cámara de Saguru, para probar el permiso denegado |
 | Dispositivo | **Apariencia** | Claro u oscuro, y «Comparar»: las dos apariencias a la vez con un tirador para deslizar |
 | | **Barra de estado** | Hora, Wi‑Fi, red celular, tipo de datos y batería, con vista previa. «Valores de catálogo» pone 9:41 y todo lleno |
 | | **Accesibilidad** | Navegador en el orden de VoiceOver, árbol de elementos con identificadores, auditoría con puntuación y ajustes (texto, contraste, movimiento, animaciones lentas…) |
@@ -155,17 +187,25 @@ De paso, Saguru hace que Vision lea códigos de barras en el simulador, donde po
   <img src="assets/datos-diseno.gif" alt="Archivos de la app, cuadrícula y paleta de colores" width="820">
 </p>
 
-### Android: el registro de un teléfono o emulador (primeros pasos)
+### Proyectos: lo que configuras es de la app, y solo se guarda si quieres
 
-Saguru empieza a abrirse a Android. Saguru ya no cuelga solo del Simulador de iOS: también se acopla a la ventana de un **emulador de Android** o
-al **mirror** de un teléfono (Mirroru o scrcpy), como si fuera otro simulador, y ahí muestra solo las herramientas
-de Android. La herramienta **Android** ve, por `adb`, un teléfono conectado por USB o un emulador —da igual cuál—, lista sus apps, y de la que elijas muestra su versión y compilación, la lanza y sigue su
-**logcat**. Si la app se cierra, Saguru lee el motivo (excepción no atrapada, señal nativa o ANR) con la pila, como
-hace Registro en iOS. Es la primera pieza; las demás herramientas de Android irán llegando.
+<p align="center">
+  <img src="assets/guia/proyectos.jpg" alt="Una revisión temporal y un proyecto guardado" width="820">
+</p>
+
+Una app que solo miras es una **revisión temporal**: todo empieza por defecto y se olvida al cerrar o al elegir
+otra. Una app con la que trabajas se guarda como **proyecto**, y entonces sus mocks, enlaces, notificaciones,
+imágenes de cámara, barra de estado y cuadrícula se conservan en una carpeta legible. El inicio dice en cuál de los
+dos casos estás.
+
+Un proyecto se **comparte** como un archivo `.saguru`. Antes de escribirlo, Saguru revisa si lleva tokens,
+contraseñas, cookies o correos, te los enseña y te deja compartir tal cual o con tokens de prueba. Un hook
+`pre-export` propio puede añadir tus reglas. Más en [Proyectos](docs/guia/02-proyectos.md).
 
 ### Un inicio que te dice qué app tienes delante
 
-El panel se abre en el inicio: ahí eliges la app sobre la que actúa todo (con buscador, y se recuerda por simulador)
+El panel se abre en el inicio: ahí eliges la app sobre la que actúa todo (con buscador, y se recuerda por simulador),
+ves si es una revisión temporal o un proyecto guardado,
 y ves su ficha: versión, **número de compilación**, iOS mínimo, cuándo se compiló, SDK, tamaño y esquemas de URL. Si
 falta el permiso de Accesibilidad, lo pide ahí mismo y explica para qué sirve.
 
@@ -221,8 +261,12 @@ sonido, `thread-id`, datos propios.
   mínimas con las que se probó cada caso y se grabaron las demostraciones de este README.
 - El monitor de red relanza la app con una pequeña biblioteca dentro (`agent/SaguruAgent.m`, cargada con
   `DYLD_INSERT_LIBRARIES`; nada se añade a tu proyecto). Esa biblioteca ve las peticiones de `URLSession`, las
-  escribe en una carpeta temporal que Saguru lee, y responde con los mocks activos. Los mocks se guardan por app en
-  `~/Library/Application Support/Saguru/mocks/<bundle id>/`.
+  escribe en una carpeta temporal que Saguru lee, y responde con los mocks activos. Cada petición la lleva una
+  sesión configurada como la de la app, y lo que la red pregunta por el camino (confianza, contraseña, redirección)
+  se le pasa a la app para que conteste ella.
+- Un proyecto es una carpeta en `~/Library/Application Support/Saguru/Ambientes/<bundle id>/`: un `ambiente.json`
+  con lo que guardan las herramientas, los mocks al lado y las imágenes de cámara. Una revisión temporal vive en
+  memoria y en la carpeta temporal.
 
 
 Las herramientas de diseño y el inspector necesitan el permiso de **Accesibilidad** de macOS: es la única forma de
@@ -252,8 +296,8 @@ Saguru prefiere decir lo que no hace. Lo mismo aparece dentro de cada herramient
   en punto (`12:00`).
 
 - Eliminar fotos reconstruye la fototeca: el simulador no permite borrar una foto suelta, así que Saguru la vacía y
-  vuelve a añadir las demás. Se pierden los álbumes, favoritos y ediciones hechos dentro del simulador, y Fotos
-  vuelve a mostrar su pantalla de bienvenida.
+  vuelve a añadir todo lo que no elegiste (también las fotos ocultas, que vuelven como visibles). Se pierden los
+  álbumes, favoritos, ediciones y el video de las Live Photos, y Fotos vuelve a mostrar su pantalla de bienvenida.
 
 - El radio de las esquinas de la capa de diseño es aproximado.
 - El inspector de accesibilidad lee el árbol que el Simulador expone a macOS, así que necesita el permiso de
@@ -266,8 +310,13 @@ Saguru prefiere decir lo que no hace. Lo mismo aparece dentro de cada herramient
   certificado la firma es local y macOS lo vuelve a pedir tras cada build.
 - El monitor de red solo ve lo que pasa por `URLSession` (también Alamofire y similares). No ve gRPC (Firestore),
   WebSockets, `WKWebView` ni sockets propios. Solo captura si Saguru lanzó la app: al lanzarla desde Xcode hay que
-  volver a pulsar Capturar. Un mock responde a un método y una URL sin mirar los parámetros; de cada cuerpo se
-  guardan como mucho 8 MB. Las subidas por archivo o stream largo no se han probado.
+  volver a pulsar Capturar. De cada cuerpo se guardan como mucho 8 MB. Las subidas por archivo o stream largo no se
+  han probado. La regla de una respuesta es «contiene un texto»; no hay expresiones regulares ni plantillas con
+  datos dinámicos.
+- La alerta de permiso de cámara la dibuja Saguru, no iOS: se parece, pero no es idéntica. Tomar una foto con el
+  permiso denegado a media sesión todavía no falla.
+- El revisor que actúa antes de compartir un proyecto avisa de lo que reconoce (tokens, contraseñas, cookies,
+  tarjetas, correos); no garantiza que no quede nada sensible.
 - La cámara cubre las apps que la manejan con `AVCaptureSession` (cámara trasera y frontal, que muestran la misma
   fuente) y `UIImagePickerController` con la cámara como origen, cuya pantalla se sustituye por una sencilla con la
   imagen en vivo, disparador y cancelar. Los fotogramas llegan como en un teléfono: en el tamaño del preset de la
@@ -278,13 +327,12 @@ Saguru prefiere decir lo que no hace. Lo mismo aparece dentro de cada herramient
   exposición se aceptan y se recuerdan, pero no cambian la imagen. Los cambios de enfoque o exposición no se
   notifican a quien los observe. Se ha probado con apps de prueba y con un flujo real de captura de
   identificaciones, usando una credencial ficticia; no con todas las formas de usar la cámara.
-- `scripts/test-camera.sh` pasa el agente de cámara por quince formas de usar una cámara (montar y desmontar,
+- `scripts/test-camera.sh` pasa el agente de cámara por dieciséis formas de usar una cámara (montar y desmontar,
   cambiar de frontal a trasera, fotos con las tres generaciones de API, códigos, sesiones cableadas a mano, varios
   hilos a la vez…), cada una en su proceso. Si tu app hace algo que no está ahí y falla, ese es el issue que más ayuda.
 - La cámara simulada responde con «nada» (nil, cero) a cualquier método de `AVCaptureDevice` y compañía que no
   tenga respuesta propia, en vez de cerrar la app, y lo anota una vez en el registro de la app:
-  `Saguru camera: -[AVCaptureDevice …] has no stand-in`. Si tu app se comporta raro con la cámara, busca esas líneas. El iPhone por USB necesita la app Saguru Cámara instalada y abierta en pantalla (se instala con tu propio equipo de
-  desarrollo de Apple; no está en la App Store). Un
+  `Saguru camera: -[AVCaptureDevice …] has no stand-in`. Si tu app se comporta raro con la cámara, busca esas líneas. Un
   Android como fuente necesita `adb`, depuración USB y Android 12 o posterior; usa su cámara trasera. El video lo
   entrega el servidor de scrcpy, que va incluido en Saguru (`vendor/scrcpy`, licencia Apache 2.0). La app solo recibe
   la cámara si Saguru la lanzó.
@@ -296,9 +344,6 @@ Saguru prefiere decir lo que no hace. Lo mismo aparece dentro de cada herramient
 - Idiomas: la interfaz está escrita en español y traducida a inglés, chino simplificado y japonés (menú `…` ›
   Idioma). Las traducciones no las ha revisado un hablante nativo. Los mensajes del CLI y lo que escribe el agente
   en el registro de la app siguen en español o inglés. Un texto sin traducción se muestra en español.
-- Android es una primera pieza: por ahora solo el registro (logcat) y el motivo de los cierres, sobre un teléfono o
-  emulador que `adb` vea. Sus textos están solo en español. Las herramientas de diseño (cuadrícula, reglas, colores,
-  accesibilidad) son de iOS: necesitan la ventana del Simulador, que un Android físico no tiene.
 - Fuera de alcance por ahora: captura de pantalla o video (ya lo hace el Simulador).
 
 
@@ -314,5 +359,6 @@ iPhone, iOS, Xcode y Mac son marcas de Apple Inc.; Android y Pixel son marcas de
 describir con qué funciona Saguru. La credencial que aparece en las demostraciones es inventada.
 
 **Tus datos.** Saguru no envía nada a ningún servidor. El monitor de red guarda en la carpeta temporal de tu Mac lo
-que captura (cabeceras y cuerpos, con los tokens que lleven), y los mocks en `~/Library/Application Support/Saguru`.
-Bórralos si compartes el equipo.
+que captura (cabeceras y cuerpos, con los tokens que lleven), y los proyectos en
+`~/Library/Application Support/Saguru`. Bórralos si compartes el equipo. Un proyecto solo sale de tu Mac cuando tú
+lo compartes, y antes Saguru te enseña lo que lleva.

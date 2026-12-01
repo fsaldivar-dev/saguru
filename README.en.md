@@ -15,6 +15,10 @@
   macOS 14+ · Xcode · MIT License · Free and open source
 </p>
 
+<p align="center">
+  <b><a href="docs/guia/README.md">User guide</a></b> (in Spanish) · <a href="#install">Install</a> · <a href="#what-it-does">What it does</a> · <a href="#known-limits">Limits</a>
+</p>
+
 ---
 
 **Saguru** (探る, "to probe") is a panel that docks to the iOS Simulator window, plus a CLI with the same actions. It brings together what usually takes several tools, a proxy with certificates, or a real device.
@@ -25,13 +29,28 @@
   <img src="assets/red.gif" alt="Saguru unfolds beside the Simulator and captures the app's requests" width="900">
 </p>
 
-## New in 0.2: a test camera you move by hand
+## Latest: projects, mocks with several answers, and sharing
+
+<p align="center">
+  <img src="assets/guia/arte/mocks.jpg" alt="One route, several answers" width="900">
+</p>
+
+- **Projects.** Looking at an app is a temporary review: it starts from the defaults and leaves nothing behind. If you work with the app every day, save it as a project, and everything you set up for it (mocks, links, notifications, camera, grid) is kept and comes back when you choose it. Each app has its own; nothing is global.
+- **Mocks like a mock server's.** A route with wildcards (`/users/:id`, `/catalog/*`) and several answers: by rule (on the query, a header or the body), one after another, or at random. An answer can also be the network failing: no connection, timed out, or connection lost.
+- **Scenarios.** "No balance", "server down": a named situation that remembers which mocks are on and what each route answers, one click away.
+- **Sharing a project.** One file for the rest of the team. Before exporting, Saguru shows the tokens and personal data it holds and can swap them for a test token. Your own hook can stop the export.
+- **Camera permission.** Ask, Allow or Never, to test the denied-permission flow in the simulator.
+- **The network, without changing the app.** With the agent inside, the app still decides whether to trust a server, follow a redirect, and which password to give, exactly as without Saguru.
+
+It is all explained step by step in the **[user guide](docs/guia/README.md)** (in Spanish for now).
+
+## A test camera you move by hand
 
 <p align="center">
   <img src="assets/hero-0.2.en.jpg" alt="Saguru 0.2: several pictures, a gyroscope and zoom" width="900">
 </p>
 
-Testing a capture flow used to mean printing the ID, holding the phone, tilting it, finding the light, and doing it again. With Saguru 0.2 you do it from your chair, in seconds:
+Testing a capture flow used to mean printing the ID, holding the phone, tilting it, finding the light, and doing it again. With Saguru you do it from your chair, in seconds:
 
 - **One case per picture.** Load the good ID, the thing that is not an ID, and the one that came out cropped. Switch between them with a click (or ⌘1…⌘9) and your app gets it at once, with no relaunch.
 - **A gyroscope on the picture.** The blue ring rotates it, dragging inside tilts it in perspective, and the hub moves it. It is what your hand would do with the phone, only repeatable.
@@ -69,10 +88,12 @@ Builds `build/Saguru.app` and links the `saguru` command into `/usr/local/bin` o
 
 Every request with its method, status, time and size. Request and response side by side, with headers, query and body: coloured JSON with line numbers, text, images and binaries. A raw HTTP view, a line filter and "Copy cURL".
 
-**Create mock** turns a captured request into a saved response. You edit it as a single HTTP document, with autocompletion for status codes and headers, and it applies to the next request without relaunching.
+While an app is being captured, it still decides whether to trust a server, follow a redirect and which password to give: certificate pinning and staging certificates behave as they do without Saguru.
+
+**Create mock** turns a captured request into a route with its answer; **New mock** writes one from nothing. A route can have several answers (each with its status, headers, body, wait and an optional rule) or fail the way the network fails, and a **scenario** remembers a whole situation. It applies to the next request, without relaunching.
 
 <p align="center">
-  <img src="assets/mock.gif" alt="A mock is created from a request, its status is changed to 503 and the app receives it" width="900">
+  <img src="assets/guia/pantallas/mocks.jpg" alt="A route with two answers, “disponible” and “agotado”" width="900">
 </p>
 
 ### Log: the console you lose outside Xcode
@@ -124,6 +145,16 @@ Along the way, Saguru makes Vision read barcodes in the simulator, where by defa
   <img src="assets/datos-diseno.gif" alt="App files, grid and colour palette" width="820">
 </p>
 
+### Projects: what you set up belongs to the app, and is kept only if you want
+
+<p align="center">
+  <img src="assets/guia/arte/proyectos.jpg" alt="A temporary review and a saved project" width="820">
+</p>
+
+An app you are only looking at is a **temporary review**: everything starts from the defaults and is forgotten when you quit or choose another app. An app you work with is saved as a **project**, and then its mocks, links, notifications, camera pictures, status bar and grid are kept in a readable folder. The home page says which of the two it is.
+
+A project is **shared** as a `.saguru` file. Before writing it, Saguru checks whether it holds tokens, passwords, cookies or e-mail addresses, shows them to you, and lets you share it as it is or with test tokens. Your own `pre-export` hook can add your rules.
+
 ### A home page that tells you which app is in front of you
 
 The panel opens on its home page: there you choose the app everything acts on (with search, remembered per simulator) and see its details: version, **build number**, minimum iOS, when it was built, SDK, size and URL schemes. If the Accessibility permission is missing, it asks for it right there and explains what it is for.
@@ -163,7 +194,8 @@ With several simulators booted you must pick one with `-d "iPhone 17"` (name or 
 
 - Actions go through `xcrun simctl`; no private frameworks are used.
 - Network and camera need the app to start with Saguru's agent inside (`agent/`, loaded with `DYLD_INSERT_LIBRARIES`; nothing is added to your project). They share a single launch, so turning one on never drops the other, and Saguru tells you when the app is closed or launched from somewhere else.
-- The network agent sees `URLSession` requests, writes them to a temporary folder Saguru reads, and answers with the active mocks. Mocks are stored per app in `~/Library/Application Support/Saguru/mocks/`.
+- The network agent sees `URLSession` requests, writes them to a temporary folder Saguru reads, and answers with the active mocks. Each request is carried by a session set up like the app's own, and what the network asks on the way (trust, a password, a redirect) is handed to the app to answer.
+- A project is a folder in `~/Library/Application Support/Saguru/Ambientes/<bundle id>/`: an `ambiente.json` with what the tools keep, the mocks beside it, and the camera's pictures. A temporary review lives in memory and in the temporary folder.
 - The camera agent stands in for the missing camera inside the app and receives frames from Saguru through a memory-mapped file.
 - The design tools and the inspector use the macOS Accessibility API to find the device screen inside the Simulator window.
 
@@ -171,7 +203,9 @@ With several simulators booted you must pick one with `-d "iPhone 17"` (name or 
 
 Saguru would rather say what it does not do. The full list is in the [Spanish README](README.md#límites-conocidos); the main ones:
 
-- **Network:** only what goes through `URLSession` (including Alamofire and the like). No gRPC, WebSockets, `WKWebView` or raw sockets. A mock matches a method and a URL, ignoring the query.
+- **Network:** only what goes through `URLSession` (including Alamofire and the like). No gRPC, WebSockets, `WKWebView` or raw sockets. A mock's rule is "contains a text"; there are no regular expressions and no templates with dynamic data.
+- **Camera permission:** the alert is drawn by Saguru, not by iOS: it looks alike, but is not identical.
+- **Sharing:** the check before sharing a project flags what it recognises (tokens, passwords, cookies, cards, e-mail addresses); it does not guarantee nothing sensitive is left.
 - **Camera:** covers `AVCaptureSession` and `UIImagePickerController`. Frames arrive as on a phone: in the session preset's size (4K is delivered as 1080p), lying on their side unless the app rotates the connection, in the pixel format it asks for, with the front camera mirrored in the preview. Apple's document scanner (VisionKit) and `DataScanner` are not covered, and an app that opens the document scanner with the camera active crashes. iOS's own code detection only delivers QR. No recorded video; zoom, torch and focus are accepted but do not change the picture. Any camera method without an answer of its own returns nothing instead of crashing, and is logged once as `Saguru camera: … has no stand-in`.
 - **Android as a source:** needs `adb`, USB debugging and Android 12 or later; back camera only.
 - **Vision in the simulator:** barcodes, text, rectangles and documents work. Face landmarks, people and image classification have no version that runs in the simulator.
@@ -186,4 +220,4 @@ Saguru would rather say what it does not do. The full list is in the [Spanish RE
 
 **Trademarks.** Saguru is an independent project: it is not affiliated with, or endorsed by, Apple or Google. iPhone, iOS, Xcode and Mac are trademarks of Apple Inc.; Android and Pixel are trademarks of Google LLC. They are named only to describe what Saguru works with. The ID card in the demos is made up.
 
-**Your data.** Saguru sends nothing to any server. The network monitor keeps what it captures (headers and bodies, with any tokens in them) in your Mac's temporary folder, and mocks in `~/Library/Application Support/Saguru`. Delete them if you share the machine.
+**Your data.** Saguru sends nothing to any server. The network monitor keeps what it captures (headers and bodies, with any tokens in them) in your Mac's temporary folder, and projects in `~/Library/Application Support/Saguru`. Delete them if you share the machine. A project only leaves your Mac when you share it, and before that Saguru shows you what it holds.

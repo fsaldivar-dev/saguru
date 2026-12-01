@@ -15,6 +15,10 @@
   macOS 14+ · Xcode · MIT 许可证 · 免费开源
 </p>
 
+<p align="center">
+  <b><a href="docs/guia/README.md">用户指南</a></b>（西班牙语）
+</p>
+
 ---
 
 **Saguru**（探る，意为“探查”）是一个停靠在 iOS 模拟器窗口旁的面板，并附带功能相同的命令行工具。它把通常需要多个工具、带证书的代理或真机才能完成的事情集中到了一处。
@@ -25,7 +29,22 @@
   <img src="assets/red.gif" alt="Saguru 在模拟器旁展开并捕获应用的请求" width="900">
 </p>
 
-## 0.2 新功能：一台可以用手摆弄的测试相机
+## 最新：项目、带多个响应的 Mock，以及共享
+
+<p align="center">
+  <img src="assets/guia/arte/mocks.jpg" alt="一个路由，多个响应" width="900">
+</p>
+
+- **项目。**只是看看某个应用，属于“临时查看”：从默认值开始，不留痕迹。每天都要用的应用可以保存为项目，为它所做的配置（Mock、链接、通知、相机、网格）都会保留，并在选择它时恢复。每个应用各有一份，没有全局配置。
+- **像 Mock 服务器一样的 Mock。**路由支持通配符（`/users/:id`、`/catalog/*`），并可拥有多个响应：按规则（查询、请求头或正文）、依次或随机返回。响应也可以是网络故障：无连接、超时或连接中断。
+- **场景。**“余额不足”“服务器宕机”：一个带名称的情形，记住哪些 Mock 已启用以及每个路由返回什么，一键恢复。
+- **共享项目。**打包成一个文件交给团队。导出之前，Saguru 会显示其中的令牌和个人数据，并可替换为测试令牌。你自己的钩子可以阻止导出。
+- **相机权限。**询问、允许或永不，用来在模拟器中测试权限被拒绝的流程。
+- **不改变应用行为的网络监视。**agent 注入后，是否信任服务器、是否跟随重定向、提供哪个密码，仍由应用自己决定，与没有 Saguru 时完全一致。
+
+详细步骤见**[用户指南](docs/guia/README.md)**（目前为西班牙语）。
+
+## 一台可以用手摆弄的测试相机
 
 <p align="center">
   <img src="assets/hero-0.2.zh.jpg" alt="Saguru 0.2：多张图片、陀螺仪和缩放" width="900">
@@ -69,10 +88,12 @@ saguru
 
 每个请求的方法、状态码、耗时和大小。请求与响应并排显示，包含请求头、查询参数和正文：带行号的彩色 JSON、文本、图片和二进制数据。还有原始 HTTP 视图、按行过滤和“复制 cURL”。
 
-通过 **创建 Mock**，可以把捕获到的请求变成一份保存的响应。它以单个 HTTP 文档的形式编辑，状态码和请求头支持自动补全，并在下一次请求时生效，无需重启应用。
+捕获期间，是否信任服务器、是否跟随重定向、提供哪个密码仍由应用自己决定：证书固定和预发布环境的证书与没有 Saguru 时表现一致。
+
+通过 **创建 Mock**，可以把捕获到的请求变成带响应的路由；**新建 Mock** 则可从零编写。一个路由可以有多个响应（各有状态码、请求头、正文、等待时间和可选规则），也可以模拟网络故障，而**场景**会记住整个情形。在下一次请求时生效，无需重启应用。
 
 <p align="center">
-  <img src="assets/mock.gif" alt="从请求创建 Mock，把状态码改为 503，应用随即收到该响应" width="900">
+  <img src="assets/guia/pantallas/mocks.jpg" alt="带两个响应的路由" width="900">
 </p>
 
 ### 日志：离开 Xcode 就看不到的控制台
@@ -124,6 +145,16 @@ saguru
   <img src="assets/datos-diseno.gif" alt="应用文件、网格和调色板" width="820">
 </p>
 
+### 项目：配置属于应用，只有你愿意时才保存
+
+<p align="center">
+  <img src="assets/guia/arte/proyectos.jpg" alt="临时查看与已保存的项目" width="820">
+</p>
+
+只是看看的应用属于**临时查看**：一切从默认值开始，退出或选择其他应用后即被遗忘。日常使用的应用可以保存为**项目**，它的 Mock、链接、通知、相机图片、状态栏和网格会保存在一个可读的文件夹中。首页会说明当前属于哪一种。
+
+项目以 `.saguru` 文件的形式**共享**。写入之前，Saguru 会检查其中是否有令牌、密码、Cookie 或电子邮件地址并显示出来，你可以原样共享，也可以用测试令牌共享。你自己的 `pre-export` 钩子可以加入自定义规则。
+
 ### 一个告诉你当前是哪个应用的首页
 
 面板打开后首先是首页：在这里选择所有工具作用的应用（支持搜索，并按模拟器记住），并查看它的信息：版本、**构建号**、最低 iOS 版本、构建时间、SDK、大小和 URL scheme。如果缺少辅助功能权限，会在这里直接请求并说明用途。
@@ -163,7 +194,8 @@ saguru query com.example.app "SELECT * FROM ZUSER LIMIT 10" --db default.store
 
 - 各项操作通过 `xcrun simctl` 完成；不使用私有框架。
 - 网络和相机要求应用在启动时就载入 Saguru 的 agent（位于 `agent/`，通过 `DYLD_INSERT_LIBRARIES` 加载；不会向你的项目添加任何内容）。两者共用一次启动，因此开启其中一个不会使另一个失效；当应用被关闭或从其他地方启动时，Saguru 会提示你。
-- 网络 agent 观察 `URLSession` 请求，把它们写入 Saguru 读取的临时文件夹，并用已启用的 Mock 作答。Mock 按应用保存在 `~/Library/Application Support/Saguru/mocks/`。
+- 网络 agent 观察 `URLSession` 请求，把它们写入 Saguru 读取的临时文件夹，并用已启用的 Mock 作答。每个请求由一个与应用自身配置相同的会话发出，途中网络提出的询问（信任、密码、重定向）会交给应用回答。
+- 项目是 `~/Library/Application Support/Saguru/Ambientes/<bundle id>/` 下的一个文件夹：包含各工具保存内容的 `ambiente.json`、旁边的 Mock 以及相机图片。临时查看只存在于内存和临时文件夹中。
 - 相机 agent 在应用内部充当缺失的相机，并通过内存映射文件接收来自 Saguru 的画面帧。
 - 设计工具和检查器使用 macOS 的辅助功能 API 来确定设备屏幕在模拟器窗口中的位置。
 
@@ -171,7 +203,9 @@ saguru query com.example.app "SELECT * FROM ZUSER LIMIT 10" --db default.store
 
 Saguru 宁愿明确说出它做不到的事。完整列表见[西班牙语 README](README.md#límites-conocidos)，主要包括：
 
-- **网络：**只能看到经过 `URLSession` 的请求（包括 Alamofire 等）。不支持 gRPC、WebSocket、`WKWebView` 和原始套接字。Mock 按方法和 URL 匹配，忽略查询参数。
+- **网络：**只能看到经过 `URLSession` 的请求（包括 Alamofire 等）。不支持 gRPC、WebSocket、`WKWebView` 和原始套接字。Mock 的规则只是“包含某段文本”，不支持正则表达式或带动态数据的模板。
+- **相机权限：**询问弹窗由 Saguru 绘制，而非 iOS：外观相似，但并不完全相同。
+- **共享：**共享前的检查只提示它能识别的内容（令牌、密码、Cookie、卡号、电子邮件地址），不保证没有遗留敏感信息。
 - **相机：**支持 `AVCaptureSession` 和 `UIImagePickerController`。画面帧与真机一致：按会话 preset 的尺寸提供（4K 以 1080p 提供），除非应用旋转连接否则为横向，使用应用请求的像素格式，前置摄像头在预览中镜像显示。不支持 Apple 的文档扫描器（VisionKit）和 `DataScanner`；在相机启用时打开文档扫描器会导致应用崩溃。iOS 自带的码识别只返回二维码。不支持录像；变焦、手电筒和对焦可以设置，但不会改变画面。没有专门实现的相机方法会返回空值而不是让应用崩溃，并在日志中记录一次 `Saguru camera: … has no stand-in`。
 - **以 Android 作为来源：**需要 `adb`、USB 调试以及 Android 12 或更高版本；仅支持后置摄像头。
 - **模拟器中的 Vision：**条码、文字、矩形和文档可用。人脸特征点、人体和图像分类没有能在模拟器中运行的版本。
@@ -186,4 +220,4 @@ Saguru 宁愿明确说出它做不到的事。完整列表见[西班牙语 READM
 
 **商标。**Saguru 是独立项目，与 Apple 和 Google 没有关联，也未获得其认可。iPhone、iOS、Xcode 和 Mac 是 Apple Inc. 的商标；Android 和 Pixel 是 Google LLC 的商标。提及这些名称只是为了说明 Saguru 可以配合什么使用。演示中出现的证件是虚构的。
 
-**你的数据。**Saguru 不会向任何服务器发送数据。网络监视器把捕获的内容（请求头和正文，包括其中的令牌）保存在 Mac 的临时文件夹中，Mock 保存在 `~/Library/Application Support/Saguru`。如果与他人共用电脑，请记得删除。
+**你的数据。**Saguru 不会向任何服务器发送数据。网络监视器把捕获的内容（请求头和正文，包括其中的令牌）保存在 Mac 的临时文件夹中，项目保存在 `~/Library/Application Support/Saguru`。如果与他人共用电脑，请记得删除。项目只有在你共享时才会离开你的 Mac，在此之前 Saguru 会先向你显示其中的内容。
