@@ -384,13 +384,27 @@ final class InspectorModel: ObservableObject {
                     $0.id == $1.id && $0.label == $1.label && $0.value == $1.value && $0.frame == $1.frame && $0.role == $1.role
                 }
                 guard !same else { return }
+                // The same elements in the same places of the tree: the screen is the one that was audited, with
+                // something on it moving (a clock, a counter, an animation). Its audit stands.
+                let sameScreen = tree.nodes.count == self.nodes.count && zip(tree.nodes, self.nodes).allSatisfy { $0.id == $1.id && $0.role == $1.role }
                 self.nodes = tree.nodes
                 if let focus = self.focus, !tree.nodes.contains(where: { $0.id == focus }) { self.focus = nil }
                 if let selected = self.selected, !tree.nodes.contains(where: { $0.id == selected }) { self.selected = nil }
-                // The audit was of another screen.
-                self.findings = []
-                self.audited = false
-                self.highlighted = nil
+                if sameScreen, self.audited {
+                    // Each finding follows its element to where it is now; one whose element changed what it
+                    // says is dropped, since it may no longer hold.
+                    let now = Dictionary(tree.nodes.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+                    self.findings = self.findings.compactMap { finding in
+                        guard let node = now[finding.node.id], node.label == finding.node.label else { return nil }
+                        return AXFinding(rule: finding.rule, node: node, detail: finding.detail)
+                    }
+                    if let highlighted = self.highlighted, !self.findings.contains(where: { $0.id == highlighted }) { self.highlighted = nil }
+                } else {
+                    // The audit was of another screen.
+                    self.findings = []
+                    self.audited = false
+                    self.highlighted = nil
+                }
                 self.updateMarks()
             }
         }
