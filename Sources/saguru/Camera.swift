@@ -47,6 +47,13 @@ final class FrameChannel {
         sequence &+= 1
         pointer.storeBytes(of: sequence, toByteOffset: 4, as: UInt32.self)
     }
+
+    /// The camera permission the agent answers the app with: 0 allowed, 1 not asked yet, 2 refused. `asks`
+    /// counts the times it was set back to "ask", so an answer given to an earlier one is forgotten.
+    func setPermission(_ value: UInt32, asks: UInt32) {
+        pointer.storeBytes(of: asks, toByteOffset: 24, as: UInt32.self)
+        pointer.storeBytes(of: value, toByteOffset: 20, as: UInt32.self)
+    }
 }
 
 struct CameraDevice: Identifiable, Hashable {
@@ -144,10 +151,54 @@ final class CameraModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSam
         wantTimer = Timer.scheduledTimer(withTimeInterval: 0.7, repeats: true) { [weak self] _ in self?.readWant() }
     }
 
+    // MARK: Permission
+
+    /// The camera is Saguru's, so whether the app may use it is Saguru's to say: allowed (as it always was),
+    /// refused, or still to be asked, which makes the agent show an alert like the system's. Kept per app.
+    @Published private(set) var permission = Permission.Choice.allow
+    private var asks = UInt32(truncatingIfNeeded: Int(Date().timeIntervalSince1970))
+
+    func loadPermission() {
+        let saved = UserDefaults.standard.string(forKey: "camera.permission.\(panel.appID)").flatMap(Permission.Choice.init)
+        let choice = saved ?? .allow
+        if choice != permission { permission = choice }
+        sendPermission()
+    }
+
+    func setPermission(_ choice: Permission.Choice) {
+        guard !panel.appID.isEmpty else { return }
+        UserDefaults.standard.set(choice.rawValue, forKey: "camera.permission.\(panel.appID)")
+        permission = choice
+        if choice == .ask { asks &+= 1 }
+        if let folder = channel?.folder { try? FileManager.default.removeItem(at: folder.appendingPathComponent("auth")) }
+        sendPermission()
+    }
+
+    private func sendPermission() {
+        channel?.setPermission(permission == .deny ? 2 : (permission == .ask ? 1 : 0), asks: asks)
+    }
+
+    /// The agent writes down what was chosen in its alert, so the panel shows it.
+    private func readAnswer(in folder: URL) {
+        let file = folder.appendingPathComponent("auth")
+        guard let text = try? String(contentsOf: file, encoding: .utf8) else { return }
+        let parts = text.split(separator: " ").compactMap { UInt32($0) }
+        DispatchQueue.main.async {
+            guard parts.count == 2, parts[1] == self.asks, self.permission == .ask, self.isActive else { return }
+            try? FileManager.default.removeItem(at: file)
+            let granted = parts[0] == 1
+            UserDefaults.standard.set((granted ? Permission.Choice.allow : .deny).rawValue, forKey: "camera.permission.\(self.panel.appID)")
+            self.permission = granted ? .allow : .deny
+            self.channel?.setPermission(granted ? 0 : 2, asks: self.asks)
+            self.panel.say(granted ? "Cámara: permitida en la app" : "Cámara: denegada en la app")
+        }
+    }
+
     /// The agent writes the size down when the app starts its session or changes its preset.
     private func readWant() {
         guard active != nil, let folder = channel?.folder else { return }
         queue.async {
+            self.readAnswer(in: folder)
             guard let text = try? String(contentsOf: folder.appendingPathComponent("want"), encoding: .utf8) else { return }
             let parts = text.split(separator: " ").compactMap { Int($0) }
             guard parts.count == 2, parts[0] > 0, parts[1] > 0, parts[0] <= FrameChannel.maxSide, parts[1] <= FrameChannel.maxSide,
@@ -169,12 +220,16 @@ final class CameraModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSam
 
     /// Where the pictures go, when the app about to be launched is one that wants the camera.
     func folderForLaunch(of key: String) -> URL? {
-        wanted.contains(key) ? ensureChannel()?.folder : nil
+        guard wanted.contains(key), let channel = ensureChannel() else { return nil }
+        // In place before the app starts: many ask about the camera as soon as they launch.
+        loadPermission()
+        return channel.folder
     }
 
     /// Called when Saguru has launched an app, with or without the camera.
     func launched(_ key: String, camera: Bool) {
         active = camera ? key : nil
+        loadPermission()
         restart()
         renderImage()
     }

@@ -1,7 +1,8 @@
 // SaguruCamera: the part of Saguru's agent that gives an app in the iOS Simulator a camera.
 // The Simulator has none, so the app is handed a pretend one. Its pictures come from Saguru on the Mac
 // (an image, the Mac's camera, an iPhone used as a camera) through a file both sides map into memory:
-//   frame.bgra   64-byte header (magic, sequence, width, height, bytes per row) followed by BGRA pixels.
+//   frame.bgra   64-byte header (magic, sequence, width, height, bytes per row, camera permission, and how
+//                many times Saguru has set it back to "ask") followed by BGRA pixels.
 // The sequence is odd while Saguru is writing a frame, so a half-written one is never used.
 //
 // What is covered: finding the camera, permission, AVCaptureSession with video frames in the size the
@@ -252,16 +253,25 @@ static BOOL IsOurs(id device) { return [device isKindOfClass:SaguruCamera.class]
 // MARK: The picture
 
 /// Takes the newest whole frame from the shared file, if there is one since the last look.
-static void ReadFrame(void) {
+static const volatile uint32_t *Header(void) {
+    static NSLock *lock; static dispatch_once_t once;
+    dispatch_once(&once, ^{ lock = [NSLock new]; });
+    [lock lock];
     if (!gMap) {
         int file = open(gFramePath.fileSystemRepresentation, O_RDONLY);
-        if (file < 0) return;
-        off_t size = lseek(file, 0, SEEK_END);
-        if (size > 64) { void *map = mmap(NULL, (size_t)size, PROT_READ, MAP_SHARED, file, 0); if (map != MAP_FAILED) { gMap = map; gMapSize = (size_t)size; } }
-        close(file);
-        if (!gMap) return;
+        if (file >= 0) {
+            off_t size = lseek(file, 0, SEEK_END);
+            if (size > 64) { void *map = mmap(NULL, (size_t)size, PROT_READ, MAP_SHARED, file, 0); if (map != MAP_FAILED) { gMapSize = (size_t)size; gMap = map; } }
+            close(file);
+        }
     }
-    const volatile uint32_t *header = (const volatile uint32_t *)gMap;
+    [lock unlock];
+    return (const volatile uint32_t *)gMap;
+}
+
+static void ReadFrame(void) {
+    const volatile uint32_t *header = Header();
+    if (!header) return;
     uint32_t before = header[1];
     if (header[0] != 0x4D434753 || (before & 1) || before == gLastSequence) return;
     uint32_t width = header[2], height = header[3], row = header[4];
@@ -458,12 +468,91 @@ static AVCaptureDevice *DeviceWithID(id s, SEL c, NSString *identifier) {
 }
 static AVCaptureDevice *Preferred(id s, SEL c) { return Camera(AVCaptureDevicePositionBack); }
 static void SetPreferred(id s, SEL c, AVCaptureDevice *device) {}
+// MARK: Permission
+
+// The camera is Saguru's, so its permission is too: Saguru's panel says whether the app holds it, was refused,
+// or has still to ask. Asking shows an alert like the system's, drawn here because iOS has no camera to ask about.
+static int gAnswer;                 // what the person chose in the alert: 1 allowed, 2 refused
+static uint32_t gAnswerFor;         // …and which "ask" of the panel's that answered
+static NSMutableArray *gAsking;     // the blocks waiting for the alert that is on screen
+static UIWindow *gAskWindow;
+
+static AVAuthorizationStatus CameraStatus(void) {
+    const volatile uint32_t *header = Header();
+    if (!header || header[0] != 0x4D434753) return AVAuthorizationStatusAuthorized;
+    if (header[5] == 2) return AVAuthorizationStatusDenied;
+    if (header[5] != 1) return AVAuthorizationStatusAuthorized;
+    if (gAnswer && gAnswerFor == header[6]) return gAnswer == 1 ? AVAuthorizationStatusAuthorized : AVAuthorizationStatusDenied;
+    return AVAuthorizationStatusNotDetermined;
+}
+
+static void Answered(BOOL granted) {
+    const volatile uint32_t *header = Header();
+    gAnswer = granted ? 1 : 2; gAnswerFor = header ? header[6] : 0;
+    // Saguru's panel reads this, so it shows what was chosen.
+    [[NSString stringWithFormat:@"%d %u", gAnswer, gAnswerFor] writeToFile:[gFolder stringByAppendingPathComponent:@"auth"] atomically:YES encoding:NSUTF8StringEncoding error:nil];
+    gAskWindow.hidden = YES; gAskWindow = nil;
+    NSArray *waiting = gAsking; gAsking = nil;
+    dispatch_async(dispatch_get_global_queue(0, 0), ^{ for (void (^done)(BOOL) in waiting) done(granted); });
+}
+
+static void ShowAsk(int tries) {
+    UIWindowScene *scene;
+    for (UIScene *each in UIApplication.sharedApplication.connectedScenes)
+        if ([each isKindOfClass:UIWindowScene.class] && (!scene || each.activationState == UISceneActivationStateForegroundActive)) scene = (UIWindowScene *)each;
+    if (!scene) {
+        // Asked before the app has a window: wait for it, and if none ever comes, do not leave the app hanging.
+        if (tries > 40) { Answered(YES); return; }
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.25 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ ShowAsk(tries + 1); });
+        return;
+    }
+    NSDictionary *info = NSBundle.mainBundle.infoDictionary;
+    NSString *name = info[@"CFBundleDisplayName"] ?: info[@"CFBundleName"] ?: @"App";
+    NSString *why = [NSBundle.mainBundle objectForInfoDictionaryKey:@"NSCameraUsageDescription"];
+    BOOL spanish = [NSLocale.preferredLanguages.firstObject hasPrefix:@"es"];
+    NSString *title = [NSString stringWithFormat:spanish ? @"«%@» quiere acceder a la cámara" : @"“%@” Would Like to Access the Camera", name];
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:title message:why preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:spanish ? @"No permitir" : @"Don’t Allow" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) { Answered(NO); }]];
+    [alert addAction:[UIAlertAction actionWithTitle:spanish ? @"Permitir" : @"Allow" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) { Answered(YES); }]];
+    // A window of its own, above the app's: the alert shows whatever the app is presenting at the time.
+    gAskWindow = [[UIWindow alloc] initWithWindowScene:scene];
+    gAskWindow.windowLevel = UIWindowLevelAlert + 1;
+    gAskWindow.backgroundColor = UIColor.clearColor;
+    gAskWindow.rootViewController = [UIViewController new];
+    gAskWindow.hidden = NO;
+    [gAskWindow.rootViewController presentViewController:alert animated:YES completion:nil];
+}
+
+/// Asks the person, once however many callers are waiting. `done` may be nil.
+static void Ask(void (^done)(BOOL)) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        AVAuthorizationStatus status = CameraStatus();
+        if (status != AVAuthorizationStatusNotDetermined) {
+            if (done) dispatch_async(dispatch_get_global_queue(0, 0), ^{ done(status == AVAuthorizationStatusAuthorized); });
+            return;
+        }
+        BOOL showing = gAsking != nil;
+        if (!gAsking) gAsking = [NSMutableArray array];
+        if (done) [gAsking addObject:[done copy]];
+        if (!showing) ShowAsk(0);
+    });
+}
+
 static AVAuthorizationStatus (*oStatus)(id, SEL, AVMediaType);
-static AVAuthorizationStatus Status(id s, SEL c, AVMediaType t) { return [t isEqualToString:AVMediaTypeVideo] ? AVAuthorizationStatusAuthorized : oStatus(s, c, t); }
+static AVAuthorizationStatus Status(id s, SEL c, AVMediaType t) { return [t isEqualToString:AVMediaTypeVideo] ? CameraStatus() : oStatus(s, c, t); }
 static void (*oRequest)(id, SEL, AVMediaType, void (^)(BOOL));
 static void Request(id s, SEL c, AVMediaType t, void (^done)(BOOL)) {
     if (![t isEqualToString:AVMediaTypeVideo]) { oRequest(s, c, t, done); return; }
-    if (done) dispatch_async(dispatch_get_global_queue(0, 0), ^{ done(YES); });
+    Ask(done);
+}
+
+/// What making an input does on a phone: refused without the permission, and it asks if nobody has yet.
+static BOOL MayOpen(NSError **e) {
+    AVAuthorizationStatus status = CameraStatus();
+    if (status == AVAuthorizationStatusNotDetermined) Ask(nil);
+    if (status != AVAuthorizationStatusDenied) return YES;
+    if (e) *e = [NSError errorWithDomain:AVFoundationErrorDomain code:AVErrorApplicationIsNotAuthorizedToUseDevice userInfo:nil];
+    return NO;
 }
 
 // A search remembers what it was asked for, so one for the front camera does not come back with the back one first.
@@ -485,13 +574,14 @@ static NSArray *SearchDevices(id s, SEL c) {
 static NSArray *SearchSets(id s, SEL c) { return @[]; }
 
 static id (*oInputClass)(id, SEL, AVCaptureDevice *, NSError **);
-static id InputClass(id s, SEL c, AVCaptureDevice *d, NSError **e) { if (!IsOurs(d)) return oInputClass(s, c, d, e); SaguruInput *i = Bare(SaguruInput.class); i.fake = d; return i; }
+static id InputClass(id s, SEL c, AVCaptureDevice *d, NSError **e) { if (!IsOurs(d)) return oInputClass(s, c, d, e); if (!MayOpen(e)) return nil; SaguruInput *i = Bare(SaguruInput.class); i.fake = d; return i; }
 // An init method hands its result over already retained, and takes ownership of the object it was sent to.
 // Declared that way so the pretend input is not released once too often (which crashed Swift apps later on).
 typedef __attribute__((ns_returns_retained)) id (*InitWithDevice)(__attribute__((ns_consumed)) id, SEL, AVCaptureDevice *, NSError **);
 static InitWithDevice oInputInit;
 __attribute__((ns_returns_retained)) static id InputInit(__attribute__((ns_consumed)) id s, SEL c, AVCaptureDevice *d, NSError **e) {
     if (!IsOurs(d)) return oInputInit(s, c, d, e);
+    if (!MayOpen(e)) return nil;
     SaguruInput *i = Bare(SaguruInput.class); i.fake = d; return i;
 }
 

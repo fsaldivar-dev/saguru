@@ -576,6 +576,7 @@ final class PanelModel: ObservableObject {
 
     func resetPermissions() {
         let bundleID = appID
+        if declared.camera { camera.setPermission(.ask) }
         perform("Permisos restablecidos", then: { self.loadPermissions() }) { device in
             try Simctl.resetPermissions(device.udid, bundleID: bundleID)
         }

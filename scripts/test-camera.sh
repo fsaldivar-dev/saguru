@@ -24,14 +24,14 @@ with open(sys.argv[1], "wb") as f:
 PY
 
 FRAMEWORKS="-framework Foundation -framework AVFoundation -framework CoreMedia -framework CoreVideo -framework QuartzCore -framework UIKit -framework CoreGraphics"
-for name in flows teardown; do
+for name in flows teardown permission; do
   xcrun -sdk iphonesimulator clang -arch "$(uname -m)" -fobjc-arc -mios-simulator-version-min=17.0 -Wno-deprecated-declarations $FRAMEWORKS "tests/camera/$name.m" -o "$WORK/$name" || exit 1
 done
 
 run() { SIMCTL_CHILD_DYLD_INSERT_LIBRARIES="$AGENT" SIMCTL_CHILD_SAGURU_CAM_FOLDER="$WORK" perl -e 'alarm 90; exec @ARGV' xcrun simctl spawn "$DEVICE" "$@" 2>&1; }
 
 if [[ $# -gt 0 ]]; then
-  if [[ "$1" == teardown ]]; then run "$WORK/teardown"; else run "$WORK/flows" "$1"; fi
+  if [[ "$1" == teardown || "$1" == permission ]]; then run "$WORK/$1"; else run "$WORK/flows" "$1"; fi
   exit
 fi
 failed=0
@@ -41,4 +41,6 @@ for flow in describe structs switch churn sessions layer photo still movie meta 
 done
 out="$(run "$WORK/teardown")"
 if grep -q 'TODO BIEN' <<<"$out"; then echo "✅ teardown"; else echo "❌ teardown: $(grep -i 'terminated\|soltar' <<<"$out" | tail -2 | tr '\n' ' ')"; failed=1; fi
+out="$(run "$WORK/permission")"
+if grep -q '^OK$' <<<"$out"; then echo "✅ permission"; else echo "❌ permission: $(grep -i 'terminated\|MAL' <<<"$out" | head -3 | tr '\n' ' ')"; failed=1; fi
 exit $failed

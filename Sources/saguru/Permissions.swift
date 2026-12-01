@@ -109,14 +109,16 @@ enum Permission: String, CaseIterable, Identifiable {
 struct DeclaredPermissions: Equatable {
     /// Permissions Saguru can change, with the choices that make sense for this app.
     var choices: [Permission: [Permission.Choice]] = [:]
-    /// Declared permissions the simulator gives no way to change (camera, Face ID…).
+    /// Declared permissions the simulator gives no way to change (Face ID, tracking…).
     var fixed: [(name: String, symbol: String)] = []
+    /// The camera: the simulator has none, but the one Saguru gives the app comes with its permission.
+    var camera = false
 
     static func == (a: DeclaredPermissions, b: DeclaredPermissions) -> Bool {
-        a.choices == b.choices && a.fixed.map(\.name) == b.fixed.map(\.name)
+        a.choices == b.choices && a.fixed.map(\.name) == b.fixed.map(\.name) && a.camera == b.camera
     }
 
-    var isEmpty: Bool { choices.isEmpty && fixed.isEmpty }
+    var isEmpty: Bool { choices.isEmpty && fixed.isEmpty && !camera }
 
     init() {}
 
@@ -141,12 +143,13 @@ struct DeclaredPermissions: Equatable {
             choices[permission] = permission.choices
         }
         let others: [(String, String, [String])] = [
-            ("Cámara", "camera.fill", ["Camera"]), ("Face ID", "faceid", ["FaceID"]),
+            ("Face ID", "faceid", ["FaceID"]),
             ("Seguimiento", "hand.raised.fill", ["UserTracking"]),
             ("Bluetooth", "dot.radiowaves.left.and.right", ["BluetoothAlways", "BluetoothPeripheral"]),
             ("Red local", "network", ["LocalNetwork"]), ("Reconocimiento de voz", "waveform.badge.mic", ["SpeechRecognition"]),
             ("Salud", "heart.fill", ["HealthShare", "HealthUpdate"]), ("Casa", "house.fill", ["HomeKit"]),
         ]
+        camera = declares("Camera")
         fixed = others.filter { entry in entry.2.contains { info["NS\($0)UsageDescription"] != nil } }.map { ($0.0, $0.1) }
     }
 }
@@ -246,7 +249,7 @@ struct PrivacyForm: View {
     var body: some View {
         FormBox(title: tr("Permisos"), width: 520, target: model) {
             VStack(spacing: 0) {
-                if !rows.isEmpty {
+                if !rows.isEmpty || model.declared.camera {
                     HStack(spacing: 0) {
                         Spacer()
                         ForEach(columns, id: \.choice) { column in
@@ -262,6 +265,10 @@ struct PrivacyForm: View {
                 VStack(spacing: 0) {
                     ForEach(rows, id: \.permission) { entry in
                         row(entry.permission, choices: entry.choices)
+                        Divider().padding(.leading, 50)
+                    }
+                    if model.declared.camera {
+                        cameraRow
                         Divider().padding(.leading, 50)
                     }
                     ForEach(model.declared.fixed, id: \.name) { entry in
@@ -284,12 +291,12 @@ struct PrivacyForm: View {
                 Spacer(minLength: 12)
                 Button("Restablecer todos") { model.resetPermissions() }
                     .help("Deja todos los permisos de la app en «Preguntar»")
-                    .disabled(rows.isEmpty)
+                    .disabled(rows.isEmpty && !model.declared.camera)
             }
         }
         .disabled(model.appID.isEmpty)
-        .onAppear { model.loadPermissions() }
-        .onChange(of: model.appID) { model.loadPermissions() }
+        .onAppear { model.loadPermissions(); model.camera.loadPermission() }
+        .onChange(of: model.appID) { model.loadPermissions(); model.camera.loadPermission() }
         // A permission accepted inside the simulator shows up here without reopening the form.
         .onReceive(refresh) { _ in model.loadPermissions() }
     }
@@ -324,6 +331,37 @@ struct PrivacyForm: View {
                         }
                     } else {
                         Text("–").foregroundStyle(.tertiary)
+                    }
+                }
+                .frame(width: columnWidth)
+            }
+        }
+        .padding(.leading, 12)
+        .padding(.trailing, 6)
+        .padding(.vertical, 8)
+    }
+
+    /// The camera's permission is answered by Saguru's camera inside the app, so it only counts while the app
+    /// has that camera; without it the simulator has no camera to allow or refuse.
+    private var cameraRow: some View {
+        HStack(spacing: 0) {
+            tile("camera.fill", Color(nsColor: .systemGray))
+            VStack(alignment: .leading, spacing: 1) {
+                Text("Cámara").lineLimit(1)
+                Text(model.camera.isActive ? "La cámara de Saguru" : "Cuenta cuando la app tiene la cámara de Saguru")
+                    .font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
+            }
+            .padding(.leading, 12)
+            Spacer(minLength: 8)
+            ForEach(columns, id: \.choice) { column in
+                Group {
+                    if column.choice == .partial {
+                        Text("–").foregroundStyle(.tertiary)
+                    } else {
+                        radio(on: model.camera.permission == column.choice, label: "Cámara: \(column.title)") {
+                            model.camera.setPermission(column.choice)
+                            model.say("Cámara: \(tr(column.title).lowercased())")
+                        }
                     }
                 }
                 .frame(width: columnWidth)
