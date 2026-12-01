@@ -67,11 +67,132 @@ static NSDictionary *MockFor(NSURLRequest *request) {
     }
 }
 
-@interface SaguruURLProtocol : NSURLProtocol <NSURLSessionDataDelegate>
+@interface SaguruURLProtocol : NSURLProtocol
+- (void)carried:(NSURLSessionTask *)task response:(NSURLResponse *)response;
+- (void)carried:(NSURLSessionTask *)task data:(NSData *)data;
+- (void)carried:(NSURLSessionTask *)task metrics:(NSURLSessionTaskMetrics *)metrics;
+- (void)carried:(NSURLSessionTask *)task finished:(NSError *)error;
+- (void)carried:(NSURLSessionTask *)task redirected:(NSHTTPURLResponse *)response to:(NSURLRequest *)request
+     completion:(void (^)(NSURLRequest *))completion;
+- (void)carried:(NSURLSessionTask *)task challenge:(NSURLAuthenticationChallenge *)challenge
+     completion:(void (^)(NSURLSessionAuthChallengeDisposition, NSURLCredential *))completion;
 @end
 
+// MARK: Carrying the real request
+
+// The app's request is carried by a session of the agent's, and the point of the agent is to watch without
+// changing anything. So that session is set up like the app's own (its timeouts, cookies, headers), one is kept
+// for each session of the app so connections are reused as they would be, and whatever the network asks along
+// the way (whether to trust the server, a password, whether to follow a redirect) is passed on for the app to
+// answer, as it would be without the agent.
+
+/// The answer to a question passed on to the app comes back through this.
+@interface SaguruSender : NSObject <NSURLAuthenticationChallengeSender>
+@property (copy) void (^completion)(NSURLSessionAuthChallengeDisposition, NSURLCredential *);
+- (void)answer:(NSURLSessionAuthChallengeDisposition)disposition with:(NSURLCredential *)credential;
+@end
+@implementation SaguruSender
+- (void)answer:(NSURLSessionAuthChallengeDisposition)disposition with:(NSURLCredential *)credential {
+    void (^completion)(NSURLSessionAuthChallengeDisposition, NSURLCredential *);
+    @synchronized (self) { completion = self.completion; self.completion = nil; }
+    if (completion) completion(disposition, credential);
+}
+- (void)useCredential:(NSURLCredential *)credential forAuthenticationChallenge:(NSURLAuthenticationChallenge *)challenge { [self answer:NSURLSessionAuthChallengeUseCredential with:credential]; }
+- (void)continueWithoutCredentialForAuthenticationChallenge:(NSURLAuthenticationChallenge *)challenge { [self answer:NSURLSessionAuthChallengeUseCredential with:nil]; }
+- (void)cancelAuthenticationChallenge:(NSURLAuthenticationChallenge *)challenge { [self answer:NSURLSessionAuthChallengeCancelAuthenticationChallenge with:nil]; }
+- (void)performDefaultHandlingForAuthenticationChallenge:(NSURLAuthenticationChallenge *)challenge { [self answer:NSURLSessionAuthChallengePerformDefaultHandling with:nil]; }
+- (void)rejectProtectionSpaceAndContinueWithChallenge:(NSURLAuthenticationChallenge *)challenge { [self answer:NSURLSessionAuthChallengeRejectProtectionSpace with:nil]; }
+// Dropped without an answer: the request must not hang on it.
+- (void)dealloc { if (_completion) _completion(NSURLSessionAuthChallengePerformDefaultHandling, nil); }
+@end
+
+/// The one delegate of every carrying session: it hands each event to the request it belongs to.
+@interface SaguruCarrier : NSObject <NSURLSessionDataDelegate>
+@end
+@implementation SaguruCarrier {
+    NSMapTable<NSURLSessionTask *, SaguruURLProtocol *> *_owners;
+}
++ (instancetype)shared { static SaguruCarrier *carrier; static dispatch_once_t once; dispatch_once(&once, ^{ carrier = [SaguruCarrier new]; }); return carrier; }
+- (instancetype)init { if ((self = [super init])) _owners = [NSMapTable weakToWeakObjectsMapTable]; return self; }
+- (void)task:(NSURLSessionTask *)task belongsTo:(SaguruURLProtocol *)owner { @synchronized (self) { [_owners setObject:owner forKey:task]; } }
+- (void)forget:(NSURLSessionTask *)task { if (task) @synchronized (self) { [_owners removeObjectForKey:task]; } }
+- (SaguruURLProtocol *)owner:(NSURLSessionTask *)task { @synchronized (self) { return [_owners objectForKey:task]; } }
+
+- (void)URLSession:(NSURLSession *)session dataTask:(NSURLSessionDataTask *)task didReceiveResponse:(NSURLResponse *)response
+ completionHandler:(void (^)(NSURLSessionResponseDisposition))completionHandler {
+    [[self owner:task] carried:task response:response];
+    completionHandler(NSURLSessionResponseAllow);
+}
+- (void)URLSession:(NSURLSession *)session dataTask:(NSURLSessionDataTask *)task didReceiveData:(NSData *)data { [[self owner:task] carried:task data:data]; }
+- (void)URLSession:(NSURLSession *)session task:(NSURLSessionTask *)task didFinishCollectingMetrics:(NSURLSessionTaskMetrics *)metrics { [[self owner:task] carried:task metrics:metrics]; }
+- (void)URLSession:(NSURLSession *)session task:(NSURLSessionTask *)task didCompleteWithError:(NSError *)error {
+    [[self owner:task] carried:task finished:error];
+    [self forget:task];
+}
+- (void)URLSession:(NSURLSession *)session task:(NSURLSessionTask *)task willPerformHTTPRedirection:(NSHTTPURLResponse *)response
+        newRequest:(NSURLRequest *)request completionHandler:(void (^)(NSURLRequest *))completionHandler {
+    SaguruURLProtocol *owner = [self owner:task];
+    if (!owner) { completionHandler(request); return; }
+    [owner carried:task redirected:response to:request completion:completionHandler];
+}
+- (void)URLSession:(NSURLSession *)session task:(NSURLSessionTask *)task didReceiveChallenge:(NSURLAuthenticationChallenge *)challenge
+ completionHandler:(void (^)(NSURLSessionAuthChallengeDisposition, NSURLCredential *))completionHandler {
+    SaguruURLProtocol *owner = [self owner:task];
+    if (owner) [owner carried:task challenge:challenge completion:completionHandler];
+    else completionHandler(NSURLSessionAuthChallengePerformDefaultHandling, nil);
+}
+@end
+
+/// Ends the carrying session when the app's session it was made for goes away.
+@interface SaguruCarried : NSObject
+@property NSURLSession *session;
+@end
+@implementation SaguruCarried
+- (void)dealloc { [_session finishTasksAndInvalidate]; }
+@end
+
+static NSURLSession *Carrying(NSURLSessionConfiguration *like) {
+    NSURLSessionConfiguration *configuration = [like copy] ?: NSURLSessionConfiguration.defaultSessionConfiguration;
+    NSMutableArray *classes = [configuration.protocolClasses mutableCopy] ?: [NSMutableArray array];
+    [classes removeObject:NSClassFromString(@"SaguruURLProtocol")];
+    configuration.protocolClasses = classes;
+    return [NSURLSession sessionWithConfiguration:configuration delegate:SaguruCarrier.shared delegateQueue:nil];
+}
+
+/// The app's session a task of the app's is in. A task does not say so in public, so this may come back empty.
+static NSURLSession *SessionOf(NSURLSessionTask *task) {
+    NSURLSession *origin;
+    @try { if ([task respondsToSelector:NSSelectorFromString(@"session")]) origin = [task valueForKey:@"session"]; } @catch (id) {}
+    return [origin isKindOfClass:NSURLSession.class] ? origin : nil;
+}
+
+/// The session that carries the requests of the app's session `task` belongs to; when that is not known, one
+/// session carries the lot.
+static NSURLSession *CarryingSessionFor(NSURLSessionTask *task) {
+    static char kCarried;
+    static NSURLSession *fallback;
+    static NSObject *lock;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ lock = [NSObject new]; });
+    NSURLSession *origin = SessionOf(task);
+    @synchronized (lock) {
+        if (!origin) {
+            if (!fallback) fallback = Carrying(nil);
+            return fallback;
+        }
+        SaguruCarried *carried = objc_getAssociatedObject(origin, &kCarried);
+        if (!carried) {
+            carried = [SaguruCarried new];
+            carried.session = Carrying(origin.configuration);
+            objc_setAssociatedObject(origin, &kCarried, carried, OBJC_ASSOCIATION_RETAIN);
+        }
+        return carried.session;
+    }
+}
+
 @implementation SaguruURLProtocol {
-    NSURLSession *_session;
+    NSURLSessionTask *_carrying;
+    BOOL _ended, _reported;
     NSString *_identifier;
     NSDate *_started;
     NSMutableData *_received;
@@ -134,8 +255,10 @@ static NSDictionary *MockFor(NSURLRequest *request) {
         });
         return;
     }
-    _session = [NSURLSession sessionWithConfiguration:NSURLSessionConfiguration.defaultSessionConfiguration delegate:self delegateQueue:nil];
-    [[_session dataTaskWithRequest:request] resume];
+    NSURLSessionTask *carrying = [CarryingSessionFor(self.task) dataTaskWithRequest:request];
+    @synchronized (self) { _carrying = carrying; }
+    [SaguruCarrier.shared task:carrying belongsTo:self];
+    [carrying resume];
 }
 
 - (void)answerWithMock:(NSDictionary *)mock {
@@ -154,12 +277,14 @@ static NSDictionary *MockFor(NSURLRequest *request) {
 }
 
 - (void)stopLoading {
-    @synchronized (self) { _stopped = YES; }
-    [_session invalidateAndCancel];
-    _session = nil;
+    NSURLSessionTask *carrying;
+    @synchronized (self) { _stopped = YES; carrying = _carrying; _carrying = nil; }
+    [SaguruCarrier.shared forget:carrying];
+    [carrying cancel];
 }
 
 - (void)reportEnd:(NSError *)error mocked:(BOOL)mocked {
+    @synchronized (self) { if (_reported) return; _reported = YES; }
     NSMutableDictionary *end = [@{
         @"phase": @"end", @"id": _identifier, @"duration": @(-_started.timeIntervalSinceNow), @"size": @(_receivedLength), @"mocked": @(mocked),
     } mutableCopy];
@@ -181,30 +306,86 @@ static NSDictionary *MockFor(NSURLRequest *request) {
 
 // MARK: The real request, carried on the app's behalf
 
-- (void)URLSession:(NSURLSession *)session dataTask:(NSURLSessionDataTask *)task didReceiveResponse:(NSURLResponse *)response
- completionHandler:(void (^)(NSURLSessionResponseDisposition))completionHandler {
+/// Whether this request still wants to hear about `task`: not once the app has stopped it, or it has ended.
+- (BOOL)listening:(NSURLSessionTask *)task { @synchronized (self) { return !_stopped && !_ended && task == _carrying; } }
+
+- (void)carried:(NSURLSessionTask *)task response:(NSURLResponse *)response {
+    if (![self listening:task]) return;
     if ([response isKindOfClass:NSHTTPURLResponse.class]) _response = (NSHTTPURLResponse *)response;
     [self.client URLProtocol:self didReceiveResponse:response cacheStoragePolicy:NSURLCacheStorageNotAllowed];
-    completionHandler(NSURLSessionResponseAllow);
 }
 
-- (void)URLSession:(NSURLSession *)session dataTask:(NSURLSessionDataTask *)task didReceiveData:(NSData *)data {
+- (void)carried:(NSURLSessionTask *)task data:(NSData *)data {
+    if (![self listening:task]) return;
     [self.client URLProtocol:self didLoadData:data];
     _receivedLength += data.length;
     if (_received.length < kStoredBodyLimit) [_received appendData:data];
 }
 
-- (void)URLSession:(NSURLSession *)session task:(NSURLSessionTask *)task didFinishCollectingMetrics:(NSURLSessionTaskMetrics *)metrics {
+- (void)carried:(NSURLSessionTask *)task metrics:(NSURLSessionTaskMetrics *)metrics {
     _sent = metrics.transactionMetrics.lastObject.request.allHTTPHeaderFields;
     _protocol = metrics.transactionMetrics.lastObject.networkProtocolName;
 }
 
-- (void)URLSession:(NSURLSession *)session task:(NSURLSessionTask *)task didCompleteWithError:(NSError *)error {
-    if (error) [self.client URLProtocol:self didFailWithError:error];
-    else [self.client URLProtocolDidFinishLoading:self];
+- (void)carried:(NSURLSessionTask *)task finished:(NSError *)error {
+    @synchronized (self) { if (_ended || task != _carrying) return; _ended = YES; }
+    BOOL stopped; @synchronized (self) { stopped = _stopped; }
+    if (!stopped) {
+        if (error) [self.client URLProtocol:self didFailWithError:error];
+        else [self.client URLProtocolDidFinishLoading:self];
+    }
     // A cancelled request was cancelled by the app itself; it is still worth showing.
     [self reportEnd:error mocked:NO];
-    [session finishTasksAndInvalidate];
+}
+
+/// A redirect is the app's to decide, and it is told of it the way the system tells it. If it follows, the
+/// system stops this request and makes the new one, which Saguru shows next; if it does not, it is waiting for
+/// the 3xx itself as the answer. Nothing says which, so the 3xx is held back a moment to see whether the stop comes.
+- (void)carried:(NSURLSessionTask *)task redirected:(NSHTTPURLResponse *)response to:(NSURLRequest *)request
+     completion:(void (^)(NSURLRequest *))completion {
+    if (![self listening:task]) { completion(nil); return; }
+    _response = response;
+    NSMutableURLRequest *next = [request mutableCopy];
+    [NSURLProtocol removePropertyForKey:kHandled inRequest:next];
+    [self.client URLProtocol:self wasRedirectedToRequest:next redirectResponse:response];
+    [self reportEnd:nil mocked:NO];
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)), dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        // Not following it here makes the 3xx arrive as this request's answer, for an app that did not follow.
+        completion(nil);
+    });
+}
+
+/// Whether to trust the server, a client certificate, a password: asked of the app's own session delegate, with
+/// the app's own task, exactly as the system would. (Handing the question to the URL loading system instead gets
+/// the app asked but, for passwords, never brings its answer back.)
+- (void)carried:(NSURLSessionTask *)task challenge:(NSURLAuthenticationChallenge *)challenge
+     completion:(void (^)(NSURLSessionAuthChallengeDisposition, NSURLCredential *))completion {
+    if (![self listening:task]) { completion(NSURLSessionAuthChallengeCancelAuthenticationChallenge, nil); return; }
+    NSURLSessionTask *mine = self.task;
+    NSURLSession *session = SessionOf(mine);
+    if (!session) {
+        // An app's request that came some other way (NSURLConnection): only the system can pass it on, and
+        // that works for trusting a server; anything else gets what the system does by default.
+        if (![challenge.protectionSpace.authenticationMethod isEqualToString:NSURLAuthenticationMethodServerTrust]) { completion(NSURLSessionAuthChallengePerformDefaultHandling, nil); return; }
+        SaguruSender *sender = [SaguruSender new];
+        sender.completion = completion;
+        [self.client URLProtocol:self didReceiveAuthenticationChallenge:[[NSURLAuthenticationChallenge alloc] initWithAuthenticationChallenge:challenge sender:sender]];
+        return;
+    }
+    SaguruSender *once = [SaguruSender new];   // answers once, and by default if the app never does
+    once.completion = completion;
+    void (^answer)(NSURLSessionAuthChallengeDisposition, NSURLCredential *) = ^(NSURLSessionAuthChallengeDisposition disposition, NSURLCredential *credential) { [once answer:disposition with:credential]; };
+    NSString *method = challenge.protectionSpace.authenticationMethod;
+    BOOL connection = [@[NSURLAuthenticationMethodServerTrust, NSURLAuthenticationMethodClientCertificate, NSURLAuthenticationMethodNTLM, NSURLAuthenticationMethodNegotiate] containsObject:method];
+    id<NSURLSessionTaskDelegate> ofSession = (id)session.delegate, ofTask = nil;
+    if (@available(iOS 15.0, *)) ofTask = mine.delegate;
+    SEL forTask = @selector(URLSession:task:didReceiveChallenge:completionHandler:), forSession = @selector(URLSession:didReceiveChallenge:completionHandler:);
+    void (^ask)(void);
+    if (connection && [ofSession respondsToSelector:forSession]) ask = ^{ [(id<NSURLSessionDelegate>)ofSession URLSession:session didReceiveChallenge:challenge completionHandler:answer]; };
+    else if ([ofTask respondsToSelector:forTask]) ask = ^{ [ofTask URLSession:session task:mine didReceiveChallenge:challenge completionHandler:answer]; };
+    else if ([ofSession respondsToSelector:forTask]) ask = ^{ [ofSession URLSession:session task:mine didReceiveChallenge:challenge completionHandler:answer]; };
+    else { answer(NSURLSessionAuthChallengePerformDefaultHandling, nil); return; }
+    [session.delegateQueue addOperationWithBlock:ask];
 }
 
 @end
