@@ -205,11 +205,11 @@ final class DataModel: ObservableObject {
 // MARK: - Form
 
 struct DataForm: View {
-    enum Tab: String, CaseIterable { case defaults = "Preferencias", databases = "Bases de datos", files = "Archivos", actions = "Acciones" }
+    enum Tab: String, CaseIterable, Codable { case defaults = "Preferencias", databases = "Bases de datos", files = "Archivos", actions = "Acciones" }
 
     @ObservedObject var model: PanelModel
     @ObservedObject var data: DataModel
-    @AppStorage("data.tab") private var tab = Tab.defaults
+    @Kept("data.tab") private var tab = Tab.defaults
     @Kept("data.language") private var language = ""
     @Kept("data.region") private var region = ""
     @State private var search = ""

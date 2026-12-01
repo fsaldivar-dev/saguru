@@ -304,12 +304,15 @@ final class InspectorModel: ObservableObject {
         }
     }
     /// Reads each element aloud as the navigator lands on it, with this Mac's voice.
-    @Published var speaks = UserDefaults.standard.object(forKey: "inspector.speaks") as? Bool ?? true {
+    @Published var speaks = Workspace.shared.value("inspector.speaks") ?? true {
         didSet {
-            UserDefaults.standard.set(speaks, forKey: "inspector.speaks")
+            if speaks != oldValue { Workspace.shared.set("inspector.speaks", speaks) }
             if !speaks { synthesizer.stopSpeaking(at: .immediate) }
         }
     }
+
+    /// Another app was chosen: whether elements are read aloud is the app's own.
+    func loadKept() { speaks = Workspace.shared.value("inspector.speaks") ?? true }
     private let synthesizer = AVSpeechSynthesizer()
 
     /// The simulator's own VoiceOver cannot be switched on from outside, so the phrase it would say is

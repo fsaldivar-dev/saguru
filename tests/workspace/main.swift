@@ -58,6 +58,18 @@ check(w.value("statusBar", as: Bar.self) == Bar(time: "10:10", bars: 1), "y su b
 settle()
 check((onDisk(project)["valores"] as? [String: Any])?["push.title"] as? String == "Nueva", "lo de la otra app no se coló en el proyecto")
 
+// What a tool is set to is the app's too: the grid of one app is not the grid of another.
+struct Pose: Codable, Equatable { var zoom = 1.0; var roll = 0.0 }
+w.set("grid.columns", 4)
+w.setQuietly("camera.pose", Pose(zoom: 2.5, roll: 30))
+w.use(bundle: "com.otra")
+check(w.value("grid.columns", as: Int.self) == nil && w.value("camera.pose", as: Pose.self) == nil, "la cuadrícula y el encuadre de la cámara no pasan a otra app")
+w.use(bundle: "com.una")
+check(w.value("grid.columns", as: Int.self) == 4, "la cuadrícula de la app vuelve con ella")
+check(w.value("camera.pose", as: Pose.self) == Pose(zoom: 2.5, roll: 30), "y cómo estaba encuadrada la cámara")
+settle()
+check(((onDisk(project)["valores"] as? [String: Any])?["camera.pose"] as? [String: Any])?["zoom"] as? Double == 2.5, "lo guardado sin avisar a la interfaz también queda en el archivo")
+
 // Letting go of it.
 w.forget(project)
 settle()

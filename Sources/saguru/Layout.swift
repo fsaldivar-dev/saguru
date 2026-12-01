@@ -80,11 +80,17 @@ final class GridModel: ObservableObject {
     /// From the screen down to the container being inspected.
     @Published var trail: [LayoutNode] = []
     @Published var problem: String?
-    @Published var showElements = UserDefaults.standard.object(forKey: "grid.elements") as? Bool ?? true {
-        didSet { UserDefaults.standard.set(showElements, forKey: "grid.elements"); publish() }
+    @Published var showElements = Workspace.shared.value("grid.elements") ?? true {
+        didSet { if showElements != oldValue { Workspace.shared.set("grid.elements", showElements) }; publish() }
     }
-    @Published var showSizes = UserDefaults.standard.object(forKey: "grid.sizes") as? Bool ?? true {
-        didSet { UserDefaults.standard.set(showSizes, forKey: "grid.sizes"); publish() }
+    @Published var showSizes = Workspace.shared.value("grid.sizes") ?? true {
+        didSet { if showSizes != oldValue { Workspace.shared.set("grid.sizes", showSizes) }; publish() }
+    }
+
+    /// Another app was chosen: what the grid shows is the app's own.
+    func loadKept() {
+        showElements = Workspace.shared.value("grid.elements") ?? true
+        showSizes = Workspace.shared.value("grid.sizes") ?? true
     }
     @Published var highlighted: String? { didSet { publish() } }
 

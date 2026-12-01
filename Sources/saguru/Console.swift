@@ -46,7 +46,12 @@ final class ConsoleModel: ObservableObject {
     /// The app closed with an error and the tool has not been opened since.
     @Published var unseen = false
     /// Everything the system logs for the process, not only what the app prints and its errors.
-    @Published var showSystem = false { didSet { dirty = true } }
+    @Published var showSystem = Workspace.shared.value("console.system") ?? false {
+        didSet { if showSystem != oldValue { Workspace.shared.set("console.system", showSystem) }; dirty = true }
+    }
+
+    /// Another app was chosen: whether the system's lines show is the app's own.
+    func loadKept() { showSystem = Workspace.shared.value("console.system") ?? false }
     @Published private(set) var appName = ""
     /// The crash report is still being looked for: the stack may yet arrive.
     @Published private(set) var waiting = false
@@ -73,10 +78,23 @@ final class ConsoleModel: ObservableObject {
         }
     }
 
-    var shown: [LogLine] { showSystem ? lines : lines.filter { $0.kind != .system } }
+    /// "udid|bundle" of the app this log is of. The log is one app's: with another app chosen it is kept, out of
+    /// sight, and it is there again on coming back to its app.
+    private(set) var owner = ""
+    var isMine: Bool {
+        guard !owner.isEmpty, let udid = panel.selected else { return true }
+        return owner == "\(udid)|\(panel.appID)"
+    }
+
+    /// The log and the crash of the app chosen: nothing, when what is kept belongs to another app.
+    var visibleLines: [LogLine] { isMine ? lines : [] }
+    var visibleCrash: CrashReport? { isMine ? crash : nil }
+
+    var shown: [LogLine] { showSystem ? visibleLines : visibleLines.filter { $0.kind != .system } }
 
     /// Before a launch. What arrives later from an earlier launch is told apart by the number returned.
-    func beginSession() -> Int {
+    func beginSession(for key: String) -> Int {
+        owner = key
         stopStream()
         session += 1
         pid = 0
@@ -345,14 +363,14 @@ struct ConsoleView: View {
     var body: some View {
         FormBox(title: tr("Registro"), target: panel) {
             VStack(alignment: .leading, spacing: 12) {
-                if let crash = console.crash { card(crash) }
+                if let crash = console.visibleCrash { card(crash) }
                 HStack(spacing: 8) {
                     Image(systemName: "line.3.horizontal.decrease").foregroundStyle(.secondary)
                     TextField("Filtrar", text: $filter).textFieldStyle(.plain)
                     Toggle("Sistema", isOn: $console.showSystem).toggleStyle(.checkbox)
                         .help("Incluye todo lo que el sistema registra para la app, no solo lo que imprime y sus errores")
-                    Button("Copiar") { copy(visible().map(\.text).joined(separator: "\n")) }.disabled(console.lines.isEmpty)
-                    Button("Limpiar") { console.clear() }.disabled(console.lines.isEmpty)
+                    Button("Copiar") { copy(visible().map(\.text).joined(separator: "\n")) }.disabled(console.visibleLines.isEmpty)
+                    Button("Limpiar") { console.clear() }.disabled(console.visibleLines.isEmpty)
                     Toggle("App intacta", isOn: $panel.plainLaunch).toggleStyle(.checkbox)
                         .help("Lanza la app sin nada de Saguru dentro (sin cámara ni red), para descartar que un cierre venga de Saguru")
                     Button(panel.agentAlive ? "Relanzar" : tr("Lanzar con registro")) { launch() }.disabled(panel.app == nil)
@@ -377,7 +395,7 @@ struct ConsoleView: View {
     }
 
     @ViewBuilder private var log: some View {
-        if console.lines.isEmpty {
+        if console.visibleLines.isEmpty {
             VStack(spacing: 10) {
                 Image(systemName: "terminal").font(.system(size: 30, weight: .light))
                 Text(panel.agentAlive ? "La app aún no ha escrito nada" : tr("Lanza la app desde aquí para ver lo que escribe\ny, si se cierra, por qué"))
@@ -390,7 +408,7 @@ struct ConsoleView: View {
             .foregroundStyle(.secondary)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
-            LogText(lines: console.lines, revision: console.revision, filter: filter, system: console.showSystem)
+            LogText(lines: console.visibleLines, revision: console.revision, filter: filter, system: console.showSystem)
                 .background(Color.black.opacity(0.35), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -431,7 +449,7 @@ struct ConsoleView: View {
                 if wholeStack && frames.count > 12 { ScrollView { list }.frame(height: 200) } else { list }
                 Button(wholeStack ? "Solo el código de la app" : tr("Ver la pila completa")) { wholeStack.toggle() }
                     .buttonStyle(.borderless).controlSize(.small)
-            } else if console.waiting {
+            } else if console.waiting, console.isMine {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
                     Text("Buscando el informe de macOS con la pila; en una app grande tarda hasta un minuto…")

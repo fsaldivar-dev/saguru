@@ -23,7 +23,13 @@ final class PanelModel: ObservableObject {
     /// context popover, and remembered per simulator.
     @Published var appID = "" {
         // The app chosen says what is kept: its project if it was saved as one, and otherwise nothing.
-        didSet { if appID != oldValue { Workspace.shared.use(bundle: appID) } }
+        didSet {
+            guard appID != oldValue else { return }
+            Workspace.shared.use(bundle: appID)
+            // What a tool was showing was the other app's: each one puts it away and shows this app's own.
+            network.appChanged()
+            camera.problem = nil
+        }
     }
     /// Whether iOS will show a notification sent to `appID`.
     @Published var pushPermission = Simctl.NotificationPermission.unknown
@@ -59,7 +65,9 @@ final class PanelModel: ObservableObject {
 
     // Design tools
     @Published var gridOn = false
-    @Published var gridSpacing = 8.0
+    @Published var gridSpacing = Workspace.shared.value("grid.spacing") ?? 8.0 {
+        didSet { if gridSpacing != oldValue { Workspace.shared.set("grid.spacing", gridSpacing) } }
+    }
     @Published var measuring = false
     @Published var guides: [CGPoint] = []
     @Published var cursor: CGPoint?
@@ -93,14 +101,15 @@ final class PanelModel: ObservableObject {
     var needsOverlay: Bool { gridOn || measuring || split != nil || !axMarks.isEmpty }
 
     /// Layout grid: number of columns (0 = none), side margin and space between columns, in points.
-    @Published var gridColumns = UserDefaults.standard.integer(forKey: "grid.columns") {
-        didSet { UserDefaults.standard.set(gridColumns, forKey: "grid.columns") }
+    /// An app's grid is part of its design, so it is the app's: another app has its own.
+    @Published var gridColumns = Workspace.shared.value("grid.columns") ?? 0 {
+        didSet { if gridColumns != oldValue { Workspace.shared.set("grid.columns", gridColumns) } }
     }
-    @Published var gridMargin = UserDefaults.standard.object(forKey: "grid.margin") as? Double ?? 16 {
-        didSet { UserDefaults.standard.set(gridMargin, forKey: "grid.margin") }
+    @Published var gridMargin = Workspace.shared.value("grid.margin") ?? 16.0 {
+        didSet { if gridMargin != oldValue { Workspace.shared.set("grid.margin", gridMargin) } }
     }
-    @Published var gridGutter = UserDefaults.standard.object(forKey: "grid.gutter") as? Double ?? 8 {
-        didSet { UserDefaults.standard.set(gridGutter, forKey: "grid.gutter") }
+    @Published var gridGutter = Workspace.shared.value("grid.gutter") ?? 8.0 {
+        didSet { if gridGutter != oldValue { Workspace.shared.set("grid.gutter", gridGutter) } }
     }
     /// The elements' boxes and measurements the grid draws over the screen.
     @Published var gridMarks: [AXMark] = []
@@ -134,7 +143,9 @@ final class PanelModel: ObservableObject {
     /// The running app has Saguru's agent in it, so the camera and the network monitor can reach it.
     var agentInside: Bool { agentAlive && agentRun?.agent == true }
     /// Asked for in the log tool: launch the app with nothing of Saguru's inside.
-    @Published var plainLaunch = false
+    @Published var plainLaunch = Workspace.shared.value("launch.plain") ?? false {
+        didSet { if plainLaunch != oldValue { Workspace.shared.set("launch.plain", plainLaunch) } }
+    }
 
     @Published private(set) var agentRun: AgentRun?
 
@@ -155,7 +166,7 @@ final class PanelModel: ObservableObject {
         if let cameraFolder { environment["SAGURU_CAM_FOLDER"] = cameraFolder.path }
         // What the app prints is kept, so it is not lost for want of Xcode's console.
         let console = self.console
-        let session = console.beginSession()
+        let session = console.beginSession(for: key)
         let name = app?.name ?? bundleID
         DispatchQueue.global(qos: .userInitiated).async {
             let result = AgentLauncher.launch(udid: udid, bundleID: bundleID, environment: plain ? [:] : environment, arguments: arguments, inject: !plain,
@@ -380,6 +391,7 @@ final class PanelModel: ObservableObject {
         guard udid != selected else { return }
         if split == .appearance || capturing { stopAppearanceSplit() }
         selected = udid
+        network.appChanged()
         cleanBar = false
         reloadApps()
         guard let device else { return }
@@ -609,9 +621,18 @@ final class PanelModel: ObservableObject {
 
     /// Another ambiente was opened (or a review started): everything read from the last one is read again.
     func reloadKept() {
+        let kept = Workspace.shared
         recentByApp = [:]
         loadLinks()
-        statusBar = Workspace.shared.value("statusBar") ?? .catalog
+        statusBar = kept.value("statusBar") ?? .catalog
+        gridSpacing = kept.value("grid.spacing") ?? 8.0
+        gridColumns = kept.value("grid.columns") ?? 0
+        gridMargin = kept.value("grid.margin") ?? 16.0
+        gridGutter = kept.value("grid.gutter") ?? 8.0
+        plainLaunch = kept.value("launch.plain") ?? false
+        grid.loadKept()
+        inspector.loadKept()
+        console.loadKept()
         camera.loadKept()
         network.reloadMocks()
     }

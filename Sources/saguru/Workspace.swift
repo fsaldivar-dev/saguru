@@ -11,7 +11,9 @@ import SwiftUI
 /// chosen. Which of the two it is depends only on the app chosen, so nothing has to be switched by hand and
 /// nothing piles up unasked.
 ///
-/// How Saguru itself is set up (its language, the grid, what the lists show) is not part of any project.
+/// Everything a tool is set to belongs to the app: its grid, how the camera's picture sits, which tab of its data
+/// was open. Only what is Saguru's own and cannot be an app's stays outside: the language of the interface,
+/// whether the introduction was seen, which app each simulator had chosen, and the list of apps itself.
 final class Workspace: ObservableObject {
     static let shared = Workspace()
 
@@ -72,6 +74,14 @@ final class Workspace: ObservableObject {
             values[key] = nil
         }
         objectWillChange.send()
+        save()
+    }
+
+    /// The same, without telling the interface: for what changes many times a second (the camera's picture being
+    /// dragged), where nothing on screen depends on the value kept.
+    func setQuietly<T: Codable>(_ key: String, _ value: T) {
+        guard let data = try? JSONEncoder().encode([value]), let raw = (try? JSONSerialization.jsonObject(with: data)) as? [Any], let first = raw.first else { return }
+        values[key] = first
         save()
     }
 
@@ -385,7 +395,7 @@ struct ProjectCard: View {
             if saved {
                 Text("Las demás apps siguen empezando con los valores por defecto hasta que las guardes.")
                     .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                Text("Se puede compartir: antes de exportarlo, Saguru revisa si lleva datos sensibles y te pregunta.")
+                Text("Se puede compartir: antes de exportarlo, Saguru te muestra los tokens y datos personales que lleva, y puede cambiar los tokens por uno de prueba.")
                     .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 8) {
                     Button("Compartir…") { model.shareProject() }

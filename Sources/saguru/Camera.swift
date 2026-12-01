@@ -74,9 +74,9 @@ final class CameraModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSam
     enum Framing: String, CaseIterable { case fill = "Rellenar", fit = "Completa" }
 
     @Published var source = Source.image { didSet { if source != oldValue { restart() } } }
-    @Published var framing = Framing.fill { didSet { if framing != oldValue { renderImage() } } }
+    @Published var framing = Framing.fill { didSet { if framing != oldValue { renderImage(); keepPose() } } }
     /// Quarter turns to the right, for sources that arrive lying on their side.
-    @Published var turns = 0 { didSet { if turns != oldValue { renderImage() } } }
+    @Published var turns = 0 { didSet { if turns != oldValue { renderImage(); keepPose() } } }
     @Published var devices: [CameraDevice] = []
     /// Cameras that appeared while the tool was open, marked until one is chosen or a while passes.
     @Published private(set) var fresh = Set<String>()
@@ -87,12 +87,12 @@ final class CameraModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSam
     /// The pictures at hand: one is sent, and clicking another swaps it while the app keeps running.
     @Published private(set) var images: [URL] = []
     // How the picture sits in the frame, as if the phone moved: nearer or farther, turned, tilted, off to a side.
-    @Published var zoom = 1.0 { didSet { if zoom != oldValue { renderImage() } } }
+    @Published var zoom = 1.0 { didSet { if zoom != oldValue { renderImage(); keepPose() } } }
     /// Degrees, clockwise.
-    @Published var roll = 0.0 { didSet { if roll != oldValue { renderImage() } } }
+    @Published var roll = 0.0 { didSet { if roll != oldValue { renderImage(); keepPose() } } }
     /// Degrees the picture leans away, top to bottom and side to side.
-    @Published var pitch = 0.0 { didSet { if pitch != oldValue { renderImage() } } }
-    @Published var yaw = 0.0 { didSet { if yaw != oldValue { renderImage() } } }
+    @Published var pitch = 0.0 { didSet { if pitch != oldValue { renderImage(); keepPose() } } }
+    @Published var yaw = 0.0 { didSet { if yaw != oldValue { renderImage(); keepPose() } } }
     /// Fractions of the frame, right and down. Clamped so the picture's centre always stays within the frame:
     /// it can never be panned (by drag or the gyroscope) entirely out of view, which would leave only black
     /// with no obvious way back.
@@ -101,7 +101,7 @@ final class CameraModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSam
             let clamped = CGSize(width: min(max(offset.width, -Self.maxPan), Self.maxPan),
                                  height: min(max(offset.height, -Self.maxPan), Self.maxPan))
             if clamped != offset { offset = clamped; return }
-            if offset != oldValue { renderImage() }
+            if offset != oldValue { renderImage(); keepPose() }
         }
     }
     /// The most the picture may be panned off-centre, as a fraction of the frame (keeps its centre inside).
@@ -145,6 +145,31 @@ final class CameraModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSam
         wantTimer = Timer.scheduledTimer(withTimeInterval: 0.7, repeats: true) { [weak self] _ in self?.readWant() }
     }
 
+    /// How the picture sits in the frame is set up for an app's test (a card held at an angle, a code far away),
+    /// so it is the app's: kept with its project, and back as it was when the app is chosen again.
+    private struct Pose: Codable {
+        var framing = Framing.fill.rawValue
+        var turns = 0
+        var zoom = 1.0, roll = 0.0, pitch = 0.0, yaw = 0.0, x = 0.0, y = 0.0
+    }
+    private var loadingPose = false
+
+    private func keepPose() {
+        guard !loadingPose else { return }
+        Workspace.shared.setQuietly("camera.pose", Pose(framing: framing.rawValue, turns: turns, zoom: zoom, roll: roll, pitch: pitch, yaw: yaw, x: offset.width, y: offset.height))
+    }
+
+    private func loadPose() {
+        let pose = Workspace.shared.value("camera.pose", as: Pose.self) ?? Pose()
+        loadingPose = true
+        framing = Framing(rawValue: pose.framing) ?? .fill
+        turns = pose.turns
+        zoom = min(max(pose.zoom, Self.zoomRange.lowerBound), Self.zoomRange.upperBound)
+        roll = pose.roll; pitch = pose.pitch; yaw = pose.yaw
+        offset = CGSize(width: pose.x, height: pose.y)
+        loadingPose = false
+    }
+
     /// The pictures at hand and the one chosen are the ambiente's: read again when another one is opened.
     func loadKept() {
         let kept = Workspace.shared
@@ -169,6 +194,7 @@ final class CameraModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSam
             imageURL = chosen
         } else { imageURL = images.first }
         if imageURL == nil, source == .image { still = nil }
+        loadPose()
         loadPermission()
         renderImage()
     }
