@@ -135,22 +135,29 @@ extension PanelModel {
             return
         }
 
+        // With test data it is normal for a project to carry tokens, and for all of it to use the same one. So
+        // this does not forbid: it shows what there is, reminds that a token from a server should be expired
+        // by now, and offers to put one fixed test token in their place.
+        var withTestTokens = false
         if !findings.isEmpty {
             let secrets = findings.filter(\.secret).count
             let alert = NSAlert()
-            alert.alertStyle = secrets > 0 ? .critical : .warning
-            alert.messageText = tr("Este proyecto puede llevar datos sensibles")
-            alert.informativeText = tr("Saguru encontró %@ cosas que conviene revisar antes de compartir. Un proyecto debería llevar solo datos de prueba; quien lo reciba verá todo esto.", "\(findings.count)")
+            alert.alertStyle = .warning
+            alert.messageText = tr("Revisa lo que lleva este proyecto")
+            alert.informativeText = secrets > 0
+                ? tr("Saguru encontró %@ datos de este tipo. Con datos de prueba es normal que viajen tokens; solo conviene que los que vinieron de un servidor ya hayan caducado. Si prefieres no compartirlos, Saguru puede cambiarlos por un token de prueba fijo, el mismo en todas partes, que no viene de ningún servidor.", "\(findings.count)")
+                : tr("Saguru encontró %@ datos personales. No son secretos, pero quien reciba el proyecto los verá.", "\(findings.count)")
             alert.accessoryView = Self.list(findings)
-            // The safe answer is the one Return gives.
+            if secrets > 0 { alert.addButton(withTitle: tr("Compartir con tokens de prueba")) }
+            alert.addButton(withTitle: tr("Compartir tal cual"))
             alert.addButton(withTitle: tr("Cancelar"))
-            alert.addButton(withTitle: tr("Compartir de todos modos"))
-            alert.addButton(withTitle: tr("Mostrar en Finder"))
             NSApp.activate(ignoringOtherApps: true)
-            switch alert.runModal() {
-            case .alertSecondButtonReturn: break
-            case .alertThirdButtonReturn: NSWorkspace.shared.activateFileViewerSelecting([place.folder]); return
-            default: return
+            let answer = alert.runModal()
+            if secrets > 0 {
+                guard answer == .alertFirstButtonReturn || answer == .alertSecondButtonReturn else { return }
+                withTestTokens = answer == .alertFirstButtonReturn
+            } else {
+                guard answer == .alertFirstButtonReturn else { return }
             }
         }
 
@@ -159,11 +166,21 @@ extension PanelModel {
         // The panel adds the extension itself.
         save.nameFieldStringValue = place.name
         save.allowedContentTypes = [ProjectShare.fileType]
-        save.message = findings.isEmpty ? tr("Saguru no encontró datos sensibles en este proyecto.") : tr("Se comparte con lo que Saguru señaló.")
+        save.message = findings.isEmpty ? tr("Saguru no encontró datos sensibles en este proyecto.")
+            : (withTestTokens ? tr("Los tokens y contraseñas se cambian por el token de prueba de Saguru. Tu proyecto no cambia.") : tr("Se comparte con lo que Saguru señaló."))
         NSApp.activate(ignoringOtherApps: true)
         guard save.runModal() == .OK, let file = save.url else { return }
         do {
-            try ProjectShare.pack(place.folder, to: file)
+            if withTestTokens {
+                // On a copy: the project in use keeps what it has.
+                let copy = FileManager.default.temporaryDirectory.appendingPathComponent("saguru-compartir-\(UUID().uuidString)", isDirectory: true)
+                defer { try? FileManager.default.removeItem(at: copy) }
+                try FileManager.default.copyItem(at: place.folder, to: copy)
+                ProjectLint.sanitize(project: copy)
+                try ProjectShare.pack(copy, to: file)
+            } else {
+                try ProjectShare.pack(place.folder, to: file)
+            }
             say(tr("Proyecto guardado en %@", file.lastPathComponent))
             NSWorkspace.shared.activateFileViewerSelecting([file])
         } catch {
