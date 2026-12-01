@@ -376,6 +376,14 @@ final class PanelModel: ObservableObject {
         cleanBar = false
         reloadApps()
         guard let device else { return }
+        // The switch says what the simulator's bar really is: one overridden earlier (before Saguru was
+        // relaunched, or from the command line) stays overridden, and must not read as "off".
+        let token = statusBarToken
+        work.async {
+            let overridden = Simctl.statusBarOverridden(device.udid)
+            // Not if the switch was used meanwhile: what was just asked for wins.
+            DispatchQueue.main.async { if self.selected == device.udid, token == self.statusBarToken { self.cleanBar = overridden } }
+        }
         DispatchQueue.global(qos: .utility).async {
             let points = Simctl.screenPoints(device)
             DispatchQueue.main.async { if let points, device.udid == self.selected { self.screenPoints = points } }

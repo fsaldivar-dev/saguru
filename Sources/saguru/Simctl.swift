@@ -297,6 +297,16 @@ enum Simctl {
         try run(["status_bar", udid, "clear"])
     }
 
+    /// Whether the simulator's status bar is overridden right now, by Saguru or by anything else. `list`
+    /// prints a heading and then one line for each thing overridden.
+    static func statusBarOverridden(_ udid: String) -> Bool {
+        guard let data = try? run(["status_bar", udid, "list"]), let text = String(data: data, encoding: .utf8) else { return false }
+        return text.split(separator: "\n").contains { line in
+            let line = line.trimmingCharacters(in: .whitespaces)
+            return !line.isEmpty && !line.hasPrefix("Current Status Bar") && !line.allSatisfy { $0 == "=" }
+        }
+    }
+
     static func setLocation(_ udid: String, latitude: Double, longitude: Double) throws {
         try run(["location", udid, "set", "\(latitude),\(longitude)"])
     }
