@@ -148,13 +148,25 @@ final class CameraModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSam
     /// The pictures at hand and the one chosen are the ambiente's: read again when another one is opened.
     func loadKept() {
         let kept = Workspace.shared
-        images = (kept.value("camera.images", as: [String].self) ?? []).map { URL(fileURLWithPath: $0) }
+        var found = (kept.value("camera.images", as: [String].self) ?? []).map { kept.file($0) }
             .filter { FileManager.default.fileExists(atPath: $0.path) }
+        var chosen = kept.value("camera.image", as: String.self).map { kept.file($0) }
+        // In a project, the pictures are the project's own: any still lying elsewhere on this Mac is brought in,
+        // so the project is whole when it is shared.
+        if kept.current != nil {
+            let moved = found.map { kept.adopt($0, into: "camara") }
+            if let old = chosen, let index = found.firstIndex(of: old) { chosen = moved[index] }
+            if moved != found {
+                found = moved
+                kept.set("camera.images", found.map { kept.note($0) })
+                if let chosen { kept.set("camera.image", kept.note(chosen)) }
+            }
+        }
+        images = found
         thumbnails = [:]
-        if let saved = kept.value("camera.image", as: String.self) {
-            let url = URL(fileURLWithPath: saved)
-            if !images.contains(url), FileManager.default.fileExists(atPath: saved) { images.insert(url, at: 0) }
-            imageURL = images.contains(url) ? url : images.first
+        if let chosen, FileManager.default.fileExists(atPath: chosen.path) {
+            if !images.contains(chosen) { images.insert(chosen, at: 0) }
+            imageURL = chosen
         } else { imageURL = images.first }
         if imageURL == nil, source == .image { still = nil }
         loadPermission()
@@ -432,19 +444,21 @@ final class CameraModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSam
     }
 
     /// Sends this picture from now on, adding it to the ones at hand if it is new.
-    func chooseImage(_ url: URL) {
+    func chooseImage(_ picked: URL) {
+        let url = Workspace.shared.adopt(picked, into: "camara")
         if !images.contains(url) { images.append(url); saveImages() }
-        Workspace.shared.set("camera.image", url.path)
+        Workspace.shared.set("camera.image", Workspace.shared.note(url))
         imageURL = url
         source = .image
         renderImage()
     }
 
     func addImages(_ urls: [URL]) {
-        let fresh = urls.filter { !images.contains($0) && (UTType(filenameExtension: $0.pathExtension)?.conforms(to: .image) ?? false) }
+        let fresh = urls.filter { UTType(filenameExtension: $0.pathExtension)?.conforms(to: .image) ?? false }
+            .map { Workspace.shared.adopt($0, into: "camara") }.filter { !images.contains($0) }
         images += fresh
         saveImages()
-        if let first = fresh.first ?? urls.first(where: images.contains) { chooseImage(first) }
+        if let first = fresh.first ?? urls.map({ Workspace.shared.adopt($0, into: "camara") }).first(where: images.contains) { chooseImage(first) }
     }
 
     func removeImage(_ url: URL) {
@@ -452,12 +466,14 @@ final class CameraModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSam
         images.remove(at: index)
         thumbnails[url] = nil
         saveImages()
+        // A picture the project had taken in goes with it, so it is not shared after being removed.
+        if !Workspace.shared.note(url).hasPrefix("/") { try? FileManager.default.removeItem(at: url) }
         guard imageURL == url else { return }
         if images.isEmpty { Workspace.shared.set("camera.image", String?.none); imageURL = nil }
         else { chooseImage(images[min(index, images.count - 1)]) }
     }
 
-    private func saveImages() { Workspace.shared.set("camera.images", images.map(\.path)) }
+    private func saveImages() { Workspace.shared.set("camera.images", images.map { Workspace.shared.note($0) }) }
 
     func thumbnail(for url: URL) -> CGImage? {
         if let made = thumbnails[url] { return made }

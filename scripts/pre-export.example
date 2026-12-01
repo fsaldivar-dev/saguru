@@ -1,0 +1,24 @@
+#!/bin/bash
+# An example of Saguru's pre-export hook: a check of your own, asked before a project is shared.
+#
+# To use it, copy it to
+#   ~/Library/Application Support/Saguru/hooks/pre-export
+# and make it runnable (chmod +x). Saguru runs it with
+#   $1  the project's folder (ambiente.json, mocks/, camara/)
+#   $2  a JSON file with what Saguru itself found: [{ "tipo", "lugar", "muestra", "secreto" }]
+# and with SAGURU_APP (the app's bundle identifier) and SAGURU_FINDINGS (how many findings) set.
+# End with 0 to let the export go on; with anything else it stops, and what you printed is shown as the reason.
+#
+# This one refuses to share anything Saguru marked as a secret, and anything naming your company's real hosts.
+set -euo pipefail
+project="$1"; findings="$2"
+
+if grep -q '"secreto" : true' "$findings"; then
+  echo "Saguru encontró secretos en este proyecto. Quítalos de los mocks o de los enlaces antes de compartir."
+  exit 1
+fi
+if grep -rIl --exclude-dir=camara -E 'api\.mi-empresa\.com|\.interno\.mi-empresa\.com' "$project" >/dev/null; then
+  echo "El proyecto nombra servidores reales de la empresa. Usa los de pruebas."
+  exit 1
+fi
+exit 0

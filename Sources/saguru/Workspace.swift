@@ -80,6 +80,41 @@ final class Workspace: ObservableObject {
         (current?.folder ?? scratch).appendingPathComponent(path, isDirectory: true)
     }
 
+    // MARK: Files of the project's own
+
+    /// Brings a file the project uses (a picture for the camera) inside the project, so the project is whole
+    /// wherever it goes; answers where it now is. During a review the file is used where it lies.
+    func adopt(_ file: URL, into path: String) -> URL {
+        guard let current else { return file }
+        let fm = FileManager.default
+        let home = current.folder.appendingPathComponent(path, isDirectory: true)
+        if file.standardizedFileURL.path.hasPrefix(home.standardizedFileURL.path + "/") { return file }
+        try? fm.createDirectory(at: home, withIntermediateDirectories: true)
+        var target = home.appendingPathComponent(file.lastPathComponent)
+        var copy = 2
+        while fm.fileExists(atPath: target.path) {
+            if fm.contentsEqual(atPath: target.path, andPath: file.path) { return target }
+            target = home.appendingPathComponent("\(file.deletingPathExtension().lastPathComponent) \(copy).\(file.pathExtension)")
+            copy += 1
+        }
+        return (try? fm.copyItem(at: file, to: target)) == nil ? file : target
+    }
+
+    /// How a file is written down: by its place inside the project when it is in it, so it is found again on another Mac.
+    func note(_ file: URL) -> String {
+        guard let root = current?.folder.standardizedFileURL.path else { return file.path }
+        let path = file.standardizedFileURL.path
+        return path.hasPrefix(root + "/") ? String(path.dropFirst(root.count + 1)) : path
+    }
+
+    /// The file a note written by `note` stands for.
+    func file(_ note: String) -> URL {
+        note.hasPrefix("/") ? URL(fileURLWithPath: note) : (current?.folder ?? scratch).appendingPathComponent(note)
+    }
+
+    /// Writes down now what is waiting to be written, before the project's folder is read by something else.
+    func flush() { write() }
+
     // Written a moment later, so typing does not write the file at every letter.
     private func save() {
         guard current != nil, !saving else { return }
@@ -164,6 +199,32 @@ final class Workspace: ObservableObject {
         }
         try? FileManager.default.trashItem(at: place.folder, resultingItemURL: nil)
         scan()
+    }
+
+    /// Takes in a project that came from someone else, already unpacked in `folder`. One there already for the
+    /// same app goes to the Trash. Answers the project, or nil if the folder does not hold one.
+    func install(from folder: URL) -> Place? {
+        guard let document = Self.document(folder), let bundle = document["app"] as? String, !bundle.isEmpty,
+              bundle.range(of: #"^[A-Za-z0-9._-]+$"#, options: .regularExpression) != nil else { return nil }
+        let fm = FileManager.default
+        let target = Self.root.appendingPathComponent(bundle, isDirectory: true)
+        let inUse = current?.bundle == bundle
+        // Let go of the one in use without writing it down: it is about to be replaced.
+        if inUse { current = nil }
+        do {
+            try fm.createDirectory(at: Self.root, withIntermediateDirectories: true)
+            if fm.fileExists(atPath: target.path) { try fm.trashItem(at: target, resultingItemURL: nil) }
+            try fm.copyItem(at: folder, to: target)
+        } catch { scan(); return nil }
+        scan()
+        if bundleInUse == bundle { open(project(for: bundle)) }
+        return project(for: bundle)
+    }
+
+    /// What a project's file says, for one that is not in use (one being received).
+    static func describe(_ folder: URL) -> (name: String, bundle: String)? {
+        guard let document = document(folder), let bundle = document["app"] as? String, !bundle.isEmpty else { return nil }
+        return (document["nombre"] as? String ?? bundle, bundle)
     }
 
     /// What Saguru had kept for this app before there were projects (its mocks, its favourite links, its camera
@@ -287,14 +348,19 @@ struct ProjectChoices: View {
         if let current = workspace.current {
             Text(tr("%@ es un proyecto: lo que configures se guarda", current.name))
             Divider()
+            Button("Compartir…") { model.shareProject() }
             Button("Mostrar en Finder") { NSWorkspace.shared.activateFileViewerSelecting([current.folder]) }
             Button("Dejar de guardar esta app…") { model.forgetProject() }
+            Divider()
+            Button("Recibir un proyecto…") { model.receiveProject() }
         } else if let app = model.app {
             Text(tr("Revisión temporal: nada se guarda"))
             Divider()
             Button(tr("Guardar %@ como proyecto", app.name)) { model.saveProject() }
+            Button("Recibir un proyecto…") { model.receiveProject() }
         } else {
             Text("Elige una app")
+            Button("Recibir un proyecto…") { model.receiveProject() }
         }
     }
 }
@@ -319,7 +385,10 @@ struct ProjectCard: View {
             if saved {
                 Text("Las demás apps siguen empezando con los valores por defecto hasta que las guardes.")
                     .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text("Se puede compartir: antes de exportarlo, Saguru revisa si lleva datos sensibles y te pregunta.")
+                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 8) {
+                    Button("Compartir…") { model.shareProject() }
                     Button("Mostrar en Finder") { if let folder = workspace.current?.folder { NSWorkspace.shared.activateFileViewerSelecting([folder]) } }
                     Button("Dejar de guardar…") { model.forgetProject() }
                 }
@@ -327,7 +396,10 @@ struct ProjectCard: View {
             } else {
                 Text("Guárdala como proyecto para conservar lo que configures; lo que ya preparaste en esta revisión se guarda con ella.")
                     .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                Button("Guardar como proyecto") { model.saveProject() }.buttonStyle(PrimaryButtonStyle())
+                HStack(spacing: 10) {
+                    Button("Guardar como proyecto") { model.saveProject() }.buttonStyle(PrimaryButtonStyle())
+                    Button("Recibir un proyecto…") { model.receiveProject() }.controlSize(.small)
+                }
             }
         }
         .padding(14)
