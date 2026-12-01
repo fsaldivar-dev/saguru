@@ -626,6 +626,7 @@
 "no se detiene aquí",
 "no se indicó ningún archivo",
 "no se pudo ejecutar xcrun simctl (¿está instalado Xcode?)",
+"no se pudo leer la fototeca completa, así que no se borró nada; inténtalo de nuevo",
 "nueva clave",
 "pestaña",
 "process == \"SpringBoard\" AND subsystem == \"com.apple.FrontBoard\" AND eventMessage CONTAINS \"Process exited\" AND eventMessage CONTAINS \":%@]\"",

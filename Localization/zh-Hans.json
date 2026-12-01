@@ -547,6 +547,7 @@
 "no se detiene aquí": "不会停在这里",
 "no se indicó ningún archivo": "未指定任何文件",
 "no se pudo ejecutar xcrun simctl (¿está instalado Xcode?)": "无法运行 xcrun simctl（是否已安装 Xcode？）",
+"no se pudo leer la fototeca completa, así que no se borró nada; inténtalo de nuevo": "无法读取完整的照片图库，因此未删除任何内容；请重试",
 "nueva clave": "新键",
 "pestaña": "标签页",
 "salió con %@ %@": "以 %@ %@ 退出",

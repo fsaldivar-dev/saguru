@@ -538,6 +538,7 @@
 "no se detiene aquí": "does not stop here",
 "no se indicó ningún archivo": "no file was specified",
 "no se pudo ejecutar xcrun simctl (¿está instalado Xcode?)": "couldn't run xcrun simctl (is Xcode installed?)",
+"no se pudo leer la fototeca completa, así que no se borró nada; inténtalo de nuevo": "the whole library could not be read, so nothing was deleted; try again",
 "nueva clave": "new key",
 "pestaña": "tab",
 "salió con %@ %@": "exited with %@ %@",

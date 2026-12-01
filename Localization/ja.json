@@ -553,6 +553,7 @@
 "no se detiene aquí": "ここでは停止しません",
 "no se indicó ningún archivo": "ファイルが指定されていません",
 "no se pudo ejecutar xcrun simctl (¿está instalado Xcode?)": "xcrun simctl を実行できませんでした（Xcode はインストールされていますか?）",
+"no se pudo leer la fototeca completa, así que no se borró nada; inténtalo de nuevo": "ライブラリ全体を読み取れなかったため、何も削除していません。もう一度お試しください",
 "nueva clave": "新規キー",
 "pestaña": "タブ",
 "salió con %@ %@": "%@ %@ で終了しました",

@@ -35,25 +35,42 @@ enum MediaLibrary {
     }
 
     /// What the Photos app shows, in its order (by capture date). Read from the library's database when possible (it knows what
-    /// is in the trash and how long a video is), otherwise from the folder of originals.
+    /// is in the trash and how long a video is), otherwise from the folders of originals.
     static func items(_ udid: String) -> [MediaItem] {
         let root = media(udid)
         if let rows = query(root.appendingPathComponent("PhotoData/Photos.sqlite")) {
             return rows.compactMap { row in
+                guard !row.trashed, !row.hidden else { return nil }
                 let file = root.appendingPathComponent(row.directory).appendingPathComponent(row.name)
                 return FileManager.default.fileExists(atPath: file.path)
                     ? MediaItem(file: file, isVideo: row.isVideo, duration: row.duration) : nil
             }
         }
-        let folder = root.appendingPathComponent("DCIM/100APPLE")
-        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
-        return files.sorted { $0.lastPathComponent < $1.lastPathComponent }.map {
-            let type = UTType(filenameExtension: $0.pathExtension)
-            return MediaItem(file: $0, isVideo: type?.conforms(to: .movie) == true, duration: 0)
+        return originals(root).map {
+            MediaItem(file: $0, isVideo: UTType(filenameExtension: $0.pathExtension)?.conforms(to: .movie) == true, duration: 0)
         }
     }
 
-    private static func query(_ database: URL) -> [(name: String, directory: String, isVideo: Bool, duration: Double)]? {
+    /// Every photo and video file in the folders of originals, whatever the database says of them.
+    private static func originals(_ root: URL) -> [URL] {
+        let fm = FileManager.default
+        let folders = ((try? fm.contentsOfDirectory(at: root.appendingPathComponent("DCIM"), includingPropertiesForKeys: nil)) ?? [])
+            .sorted { $0.lastPathComponent < $1.lastPathComponent }
+        return folders.flatMap { folder in
+            ((try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [])
+                .filter { file in
+                    guard let type = UTType(filenameExtension: file.pathExtension) else { return false }
+                    return type.conforms(to: .image) || type.conforms(to: .movie)
+                }
+                .sorted { $0.lastPathComponent < $1.lastPathComponent }
+        }
+    }
+
+    private typealias Row = (name: String, directory: String, isVideo: Bool, duration: Double, trashed: Bool, hidden: Bool)
+
+    /// Every asset the library's database knows, in the Photos app's order. Nil when the database cannot be read
+    /// to its end: a list cut short must never pass for the whole library.
+    private static func query(_ database: URL) -> [Row]? {
         var handle: OpaquePointer?
         // Read-only: Saguru never writes to this database (iOS rejects outside writes anyway).
         guard sqlite3_open_v2(database.path, &handle, SQLITE_OPEN_READONLY, nil) == SQLITE_OK else {
@@ -61,32 +78,63 @@ enum MediaLibrary {
             return nil
         }
         defer { sqlite3_close(handle) }
+        // The simulator writes to it all the time: wait for it rather than give up.
+        sqlite3_busy_timeout(handle, 3000)
         var statement: OpaquePointer?
-        let sql = "SELECT ZFILENAME, ZDIRECTORY, ZKIND, ZDURATION FROM ZASSET WHERE ZTRASHEDSTATE = 0 AND ZHIDDEN = 0 ORDER BY ZDATECREATED, Z_PK"
+        let sql = "SELECT ZFILENAME, ZDIRECTORY, ZKIND, ZDURATION, ZTRASHEDSTATE, ZHIDDEN FROM ZASSET ORDER BY ZDATECREATED, Z_PK"
         guard sqlite3_prepare_v2(handle, sql, -1, &statement, nil) == SQLITE_OK else { return nil }
         defer { sqlite3_finalize(statement) }
-        var rows: [(String, String, Bool, Double)] = []
-        while sqlite3_step(statement) == SQLITE_ROW {
-            guard let name = sqlite3_column_text(statement, 0), let directory = sqlite3_column_text(statement, 1) else { continue }
-            rows.append((String(cString: name), String(cString: directory),
-                         sqlite3_column_int(statement, 2) == 1, sqlite3_column_double(statement, 3)))
+        var rows: [Row] = []
+        var step = sqlite3_step(statement)
+        while step == SQLITE_ROW {
+            if let name = sqlite3_column_text(statement, 0), let directory = sqlite3_column_text(statement, 1) {
+                rows.append((String(cString: name), String(cString: directory), sqlite3_column_int(statement, 2) == 1,
+                             sqlite3_column_double(statement, 3), sqlite3_column_int(statement, 4) != 0, sqlite3_column_int(statement, 5) != 0))
+            }
+            step = sqlite3_step(statement)
         }
-        return rows
+        return step == SQLITE_DONE ? rows : nil
+    }
+
+    /// The files that must still be in the library once `doomed` are gone: everything else. That includes what
+    /// the gallery does not list (photos hidden in the Photos app, files the database does not know), and
+    /// leaves out only what is already in the simulator's trash.
+    private static func survivors(_ udid: String, without doomed: Set<String>) throws -> [URL] {
+        let root = media(udid), fm = FileManager.default
+        let database = root.appendingPathComponent("PhotoData/Photos.sqlite")
+        var keep: [URL] = [], known = Set<String>(), stems = Set<String>()
+        if fm.fileExists(atPath: database.path) {
+            guard let rows = query(database) else {
+                throw SimError(description: tr("no se pudo leer la fototeca completa, así que no se borró nada; inténtalo de nuevo"))
+            }
+            for row in rows {
+                let file = root.appendingPathComponent(row.directory).appendingPathComponent(row.name)
+                known.insert(file.standardizedFileURL.path)
+                // A Live Photo's video sits beside it under the same name: it belongs to the photo, it is not one more item.
+                stems.insert(file.deletingPathExtension().standardizedFileURL.path)
+                if !row.trashed, !doomed.contains(row.name), fm.fileExists(atPath: file.path) { keep.append(file) }
+            }
+        }
+        for file in originals(root) where !known.contains(file.standardizedFileURL.path) {
+            if stems.contains(file.deletingPathExtension().standardizedFileURL.path) || doomed.contains(file.lastPathComponent) { continue }
+            keep.append(file)
+        }
+        return keep
     }
 
     /// Removes items from the library. There is no way to delete a single photo from outside the simulator,
     /// so the library is emptied and the items to keep are added again. Albums, favourites and edits made
     /// inside the simulator are lost; the files to keep are safe in a temporary folder until they are back.
     static func remove(_ doomed: Set<String>, from udid: String) throws {
-        let keep = items(udid).filter { !doomed.contains($0.id) }
+        let keep = try survivors(udid, without: doomed)
         let fm = FileManager.default
         let safe = fm.temporaryDirectory.appendingPathComponent("saguru-fototeca-\(UUID().uuidString)", isDirectory: true)
         try fm.createDirectory(at: safe, withIntermediateDirectories: true)
         var copies: [URL] = []
         for (index, item) in keep.enumerated() {
             // A numeric prefix keeps the order when they are added back.
-            let copy = safe.appendingPathComponent(String(format: "%04d-%@", index, item.file.lastPathComponent))
-            try fm.copyItem(at: item.file, to: copy)
+            let copy = safe.appendingPathComponent(String(format: "%04d-%@", index, item.lastPathComponent))
+            try fm.copyItem(at: item, to: copy)
             copies.append(copy)
         }
 
