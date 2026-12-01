@@ -748,7 +748,7 @@ final class NetworkWindow: NSObject, NSWindowDelegate {
             window.minSize = NSSize(width: 820, height: 480)
             window.backgroundColor = NSColor(red: 0.11, green: 0.11, blue: 0.125, alpha: 1)
             window.appearance = NSAppearance(named: .darkAqua)
-            window.contentView = NSHostingView(rootView: NetworkView(model: panel.network, panel: panel))
+            window.contentView = NSHostingView(rootView: NetworkView(model: panel.network, panel: panel).buttonStyle(SoftButtonStyle()))
             window.delegate = self
             window.setFrameAutosaveName("saguru.network")
             if window.frame.origin == .zero { window.center() }
@@ -1057,8 +1057,7 @@ private struct EntryDetail: View {
             HStack {
                 Text(tr(title)).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary).lineLimit(1).fixedSize()
                 Spacer(minLength: 6)
-                Picker("", selection: tab) { ForEach(tabs, id: \.self) { Text(tr($0)).tag($0) } }
-                    .pickerStyle(.segmented).labelsHidden().controlSize(.small).fixedSize()
+                Segments(options: tabs.map { ($0, tr($0)) }, selection: tab)
             }
             .padding(.horizontal, 14).padding(.vertical, 8)
             content().frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -1386,189 +1385,6 @@ private struct MocksView: View {
         alert.window.initialFirstResponder = field
         NSApp.activate(ignoringOtherApps: true)
         if alert.runModal() == .alertFirstButtonReturn { model.saveScenario(named: field.stringValue) }
-    }
-}
-
-// MARK: Controls of the mocks' own
-
-// The system's small buttons and pop-ups are grey bezels made for a light window; on this dark panel they look
-// like parts of another app. These are the same few things drawn the way the rest of the panel is.
-
-/// A quiet button: a soft plate that lights up under the pointer. `strong` is for the one that matters most.
-private struct SoftButtonStyle: ButtonStyle {
-    var strong = false
-    var danger = false
-
-    func makeBody(configuration: Configuration) -> some View { Plate(configuration: configuration, strong: strong, danger: danger) }
-
-    private struct Plate: View {
-        let configuration: Configuration
-        let strong: Bool
-        let danger: Bool
-        @State private var hovering = false
-        @Environment(\.isEnabled) private var enabled
-
-        var body: some View {
-            configuration.label
-                .font(.callout)
-                .foregroundStyle(danger ? AnyShapeStyle(Color(nsColor: .systemRed)) : AnyShapeStyle(.white.opacity(strong ? 1 : 0.88)))
-                .padding(.horizontal, 10).frame(height: 24)
-                .background(strong ? AnyShapeStyle(Color(nsColor: .systemBlue).opacity(configuration.isPressed ? 0.7 : (hovering ? 1 : 0.85)))
-                            : AnyShapeStyle(Color.white.opacity(configuration.isPressed ? 0.2 : (hovering ? 0.14 : 0.08))),
-                            in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-                .opacity(enabled ? 1 : 0.4)
-                .contentShape(Rectangle())
-                .onHover { hovering = $0 }
-        }
-    }
-}
-
-/// A button that is only its symbol.
-private struct IconButton: View {
-    let symbol: String
-    let help: String
-    var danger = false
-    let action: () -> Void
-    @State private var hovering = false
-
-    var body: some View {
-        Button(action: action) {
-            Image(systemName: symbol).font(.system(size: 12, weight: .medium))
-                .foregroundStyle(danger && hovering ? AnyShapeStyle(Color(nsColor: .systemRed)) : AnyShapeStyle(.white.opacity(hovering ? 1 : 0.7)))
-                .frame(width: 26, height: 24)
-                .background(.white.opacity(hovering ? 0.14 : 0.08), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .onHover { hovering = $0 }
-        .help(tr(help))
-        .accessibilityLabel(tr(help))
-    }
-}
-
-/// One line of a menu opened by `MenuPlate`.
-private struct MenuEntry {
-    var title = ""
-    var checked = false
-    var enabled = true
-    var action: (() -> Void)?
-    /// A line between groups.
-    static let divider = MenuEntry()
-}
-
-/// Runs a menu line's action: a menu item needs an object to call.
-private final class MenuRunner: NSObject {
-    let action: () -> Void
-    init(_ action: @escaping () -> Void) { self.action = action }
-    @objc func run() { action() }
-}
-
-/// A plate that opens a menu. A SwiftUI menu draws its own label its way (its tint, its arrow first), so this
-/// is a button drawn like the rest of the panel that opens a menu of the system's under itself.
-private struct MenuPlate: View {
-    let title: String
-    var color: Color?
-    var mono = false
-    let entries: () -> [MenuEntry]
-    @State private var hovering = false
-
-    var body: some View {
-        Button(action: open) {
-            HStack(spacing: 5) {
-                Text(title).font(mono ? .system(.callout, design: .monospaced).weight(.bold) : .callout).lineLimit(1)
-                Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold)).opacity(0.7)
-            }
-            .foregroundStyle(color.map { AnyShapeStyle($0) } ?? AnyShapeStyle(.white.opacity(0.88)))
-            .padding(.horizontal, 9).frame(height: 24)
-            .background(.white.opacity(hovering ? 0.14 : 0.08), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .fixedSize()
-        .onHover { hovering = $0 }
-        .accessibilityAddTraits(.isButton)
-    }
-
-    private func open() {
-        guard let event = NSApp.currentEvent, let view = event.window?.contentView else { return }
-        let menu = NSMenu()
-        menu.autoenablesItems = false
-        for entry in entries() {
-            guard let action = entry.action else { menu.addItem(.separator()); continue }
-            let runner = MenuRunner(action)
-            let item = NSMenuItem(title: entry.title, action: #selector(MenuRunner.run), keyEquivalent: "")
-            item.target = runner
-            // The item keeps its runner alive for as long as the menu is up.
-            item.representedObject = runner
-            item.state = entry.checked ? .on : .off
-            item.isEnabled = entry.enabled
-            menu.addItem(item)
-        }
-        NSMenu.popUpContextMenu(menu, with: event, for: view)
-    }
-}
-
-/// Choosing one of a few: what is chosen, on a soft plate, and the rest in a menu.
-private struct Choice<Value: Hashable>: View {
-    let options: [(value: Value, name: String)]
-    @Binding var selection: Value
-    var color: Color?
-    var mono = false
-
-    var body: some View {
-        MenuPlate(title: options.first { $0.value == selection }?.name ?? "", color: color, mono: mono) {
-            options.map { option in MenuEntry(title: option.name, checked: option.value == selection) { selection = option.value } }
-        }
-    }
-}
-
-/// A few choices side by side, the chosen one lit: for when all of them are worth seeing at once.
-private struct Segments<Value: Hashable>: View {
-    let options: [(value: Value, name: String)]
-    @Binding var selection: Value
-
-    var body: some View {
-        HStack(spacing: 2) {
-            ForEach(Array(options.enumerated()), id: \.offset) { _, option in
-                let on = option.value == selection
-                Button { selection = option.value } label: {
-                    Text(option.name).font(.callout).lineLimit(1)
-                        .foregroundStyle(.white.opacity(on ? 1 : 0.65))
-                        .padding(.horizontal, 10).frame(height: 22)
-                        .background(on ? Color(nsColor: .systemBlue).opacity(0.75) : .clear, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(on ? [.isSelected] : [])
-            }
-        }
-        .padding(2)
-        .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .fixedSize()
-    }
-}
-
-/// Tabs as words with a line under the one in use.
-private struct TabStrip<Value: Hashable>: View {
-    let tabs: [(value: Value, name: String)]
-    @Binding var selection: Value
-
-    var body: some View {
-        HStack(spacing: 18) {
-            ForEach(Array(tabs.enumerated()), id: \.offset) { _, tab in
-                let on = tab.value == selection
-                Button { selection = tab.value } label: {
-                    Text(tab.name).font(.callout.weight(on ? .semibold : .regular)).lineLimit(1)
-                        .foregroundStyle(.white.opacity(on ? 1 : 0.6))
-                        .padding(.bottom, 6)
-                        .overlay(alignment: .bottom) { Rectangle().fill(on ? Color(nsColor: .systemBlue) : .clear).frame(height: 2) }
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(on ? [.isSelected] : [])
-            }
-            Spacer(minLength: 0)
-        }
     }
 }
 

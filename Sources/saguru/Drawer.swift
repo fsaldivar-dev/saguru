@@ -17,6 +17,8 @@ struct DrawerView: View {
                     Rectangle().fill(.white.opacity(0.09)).frame(height: 1)
                     content
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                        // Every tool's buttons are the panel's own, unless a button says otherwise.
+                        .buttonStyle(SoftButtonStyle())
                 }
                 .transition(.opacity)
             }

@@ -333,10 +333,7 @@ struct GridForm: View {
             Toggle("Mostrar la cuadrícula", isOn: Binding(get: { model.gridOn }, set: { _ in model.toggleGrid() }))
             VStack(alignment: .leading, spacing: 14) {
                 Labeled("Paso de la rejilla") {
-                    Picker("Paso", selection: $model.gridSpacing) {
-                        ForEach([2.0, 4, 8, 16], id: \.self) { Text("\(Int($0)) pt").tag($0) }
-                    }
-                    .pickerStyle(.segmented).labelsHidden()
+                    Segments(options: [2.0, 4, 8, 16].map { ($0, "\(Int($0)) pt") }, selection: $model.gridSpacing, fill: true)
                 }
                 Labeled("Columnas de maquetación") {
                     HStack(spacing: 10) {
@@ -349,8 +346,8 @@ struct GridForm: View {
                     }
                 }
                 HStack(spacing: 18) {
-                    Toggle("Cajas", isOn: $grid.showElements)
-                    Toggle("Medidas", isOn: $grid.showSizes)
+                    Toggle("Cajas", isOn: $grid.showElements).toggleStyle(ChipToggleStyle())
+                    Toggle("Medidas", isOn: $grid.showSizes).toggleStyle(ChipToggleStyle())
                     Spacer()
                 }
                 Divider()

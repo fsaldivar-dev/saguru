@@ -226,11 +226,7 @@ struct DataForm: View {
 
     var body: some View {
         FormBox(title: tr("Datos de la app"), width: 660, target: model) {
-            Picker("Sección", selection: $tab) {
-                ForEach(Tab.allCases, id: \.self) { Text(tr($0.rawValue)).tag($0) }
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
+            TabStrip(tabs: Tab.allCases.map { ($0, tr($0.rawValue)) }, selection: $tab)
             Group {
                 switch tab {
                 case .defaults: defaults
@@ -293,13 +289,7 @@ struct DataForm: View {
             .background(.black.opacity(0.18), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             HStack(spacing: 8) {
                 TextField("nueva clave", text: $newKey).frame(width: 190)
-                Picker("Tipo", selection: $newKind) {
-                    Text("texto").tag(DefaultsEntry.Kind.string)
-                    Text("bool").tag(DefaultsEntry.Kind.bool)
-                    Text("entero").tag(DefaultsEntry.Kind.int)
-                    Text("decimal").tag(DefaultsEntry.Kind.float)
-                }
-                .labelsHidden().frame(width: 96)
+                Choice(options: [(DefaultsEntry.Kind.string, tr("texto")), (.bool, tr("bool")), (.int, tr("entero")), (.float, tr("decimal"))], selection: $newKind)
                 TextField(newKind == .bool ? "true o false" : "valor", text: $newValue)
                 Button("Añadir") {
                     model.writeDefault(bundleID: bundleID, key: newKey.trimmingCharacters(in: .whitespaces), kind: newKind, value: newValue)
@@ -321,11 +311,10 @@ struct DataForm: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
         } else {
             VStack(alignment: .leading, spacing: 8) {
-                Picker("Base", selection: Binding(get: { data.database?.id ?? "" },
-                                                  set: { id in data.database = data.databases.first { $0.id == id } })) {
-                    ForEach(data.databases) { file in
-                        Text("\(file.path) · \(bytes(file.size))").tag(file.id)
-                    }
+                HStack(spacing: 8) {
+                    Text("Base").foregroundStyle(.secondary)
+                    Choice(options: data.databases.map { ($0.id, "\($0.path) · \(bytes($0.size))") },
+                           selection: Binding(get: { data.database?.id ?? "" }, set: { id in data.database = data.databases.first { $0.id == id } }))
                 }
                 HStack(alignment: .top, spacing: 10) {
                     ScrollView {

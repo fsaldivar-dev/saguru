@@ -380,14 +380,14 @@ final class CameraModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSam
     // MARK: Giving the camera to the app
 
     /// Relaunches the app with the camera. An app only gets it from its launch.
-    func activate() {
+    func activate(relaunch: Bool = false) {
         guard let udid = panel.selected, !panel.appID.isEmpty, let key else { problem = "Elige una app para darle la cámara."; return }
         guard ensureChannel() != nil else { problem = "No se pudo preparar el canal de imagen."; return }
         let bundleID = panel.appID
         wanted.insert(key)
         problem = nil
         // Already running with the camera in it: there is nothing to relaunch.
-        if panel.agentInside, panel.agentRun?.camera == true { launched(key, camera: true); return }
+        if !relaunch, panel.agentInside, panel.agentRun?.camera == true { launched(key, camera: true); return }
         DispatchQueue.global(qos: .userInitiated).async {
             // The app must not stop at the permission alert: the camera it will see is ours.
             _ = try? Simctl.run(["privacy", udid, "grant", "camera", bundleID])
@@ -740,21 +740,18 @@ struct CameraForm: View {
                         }
                     }
                     if case .device(let id) = camera.source, camera.devices.contains(where: { $0.id == id && $0.isScreen }) {
-                        Toggle("Recortar al visor de la app Cámara", isOn: $camera.cropScreen).toggleStyle(.checkbox)
+                        Toggle("Recortar al visor de la app Cámara", isOn: $camera.cropScreen).toggleStyle(ChipToggleStyle())
                             .help("Deja solo la imagen de la cámara del iPhone, sin los botones de su app")
                     }
                     Labeled("Encuadre") {
-                        Picker("Encuadre", selection: $camera.framing) {
-                            ForEach(CameraModel.Framing.allCases, id: \.self) { Text(tr($0.rawValue)).tag($0) }
-                        }
-                        .pickerStyle(.segmented).labelsHidden()
+                        Segments(options: CameraModel.Framing.allCases.map { ($0, tr($0.rawValue)) }, selection: $camera.framing, fill: true)
                     }
                     Divider()
                     if camera.isActive {
                         Label(tr("%@ ve esta cámara", "\(model.app?.name ?? "La app")"), systemImage: "checkmark.circle.fill")
                             .foregroundStyle(Color(nsColor: .systemGreen))
                         HStack {
-                            Button("Relanzar") { camera.activate() }
+                            Button("Relanzar") { camera.activate(relaunch: true) }
                             Button("Quitar") { camera.deactivate() }
                         }
                     } else {

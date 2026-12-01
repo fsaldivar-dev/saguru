@@ -567,11 +567,7 @@ struct AccessibilityForm: View {
 
     var body: some View {
         FormBox(title: tr("Accesibilidad"), device: model.device?.name, width: 460, symbol: "accessibility") {
-            Picker("Sección", selection: $inspector.tab) {
-                ForEach(InspectorModel.Tab.allCases, id: \.self) { Text(tr($0.rawValue)).tag($0) }
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
+            TabStrip(tabs: InspectorModel.Tab.allCases.map { ($0, tr($0.rawValue)) }, selection: $inspector.tab)
             if inspector.tab == .settings {
                 settings
             } else if let problem = inspector.problem {
@@ -606,13 +602,11 @@ struct AccessibilityForm: View {
         let stops = inspector.stops
         return VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Picker("Rotor", selection: $inspector.rotor) {
-                    ForEach(InspectorModel.Rotor.allCases, id: \.self) { Text(tr($0.rawValue)).tag($0) }
-                }
-                .frame(width: 190)
+                Text("Rotor").foregroundStyle(.secondary)
+                Choice(options: InspectorModel.Rotor.allCases.map { ($0, tr($0.rawValue)) }, selection: $inspector.rotor)
                 Spacer()
-                Toggle("Voz", isOn: $inspector.speaks).help("Lee cada elemento en voz alta al llegar a él")
-                Toggle("Números", isOn: $inspector.numbers)
+                Toggle("Voz", isOn: $inspector.speaks).toggleStyle(ChipToggleStyle()).help("Lee cada elemento en voz alta al llegar a él")
+                Toggle("Números", isOn: $inspector.numbers).toggleStyle(ChipToggleStyle())
             }
             ScrollViewReader { proxy in
                 ScrollView {

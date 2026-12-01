@@ -367,11 +367,11 @@ struct ConsoleView: View {
                 HStack(spacing: 8) {
                     Image(systemName: "line.3.horizontal.decrease").foregroundStyle(.secondary)
                     TextField("Filtrar", text: $filter).textFieldStyle(.plain)
-                    Toggle("Sistema", isOn: $console.showSystem).toggleStyle(.checkbox)
+                    Toggle("Sistema", isOn: $console.showSystem).toggleStyle(ChipToggleStyle())
                         .help("Incluye todo lo que el sistema registra para la app, no solo lo que imprime y sus errores")
                     Button("Copiar") { copy(visible().map(\.text).joined(separator: "\n")) }.disabled(console.visibleLines.isEmpty)
                     Button("Limpiar") { console.clear() }.disabled(console.visibleLines.isEmpty)
-                    Toggle("App intacta", isOn: $panel.plainLaunch).toggleStyle(.checkbox)
+                    Toggle("App intacta", isOn: $panel.plainLaunch).toggleStyle(ChipToggleStyle())
                         .help("Lanza la app sin nada de Saguru dentro (sin cámara ni red), para descartar que un cierre venga de Saguru")
                     Button(panel.agentAlive ? "Relanzar" : tr("Lanzar con registro")) { launch() }.disabled(panel.app == nil)
                 }

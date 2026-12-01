@@ -93,7 +93,7 @@ struct FormBox<Content: View>: View {
             }
             content()
         }
-        .textFieldStyle(.roundedBorder)
+        .textFieldStyle(SoftFieldStyle())
         .toggleStyle(.switch)
         .controlSize(roomy ? .regular : .small)
         .padding(20)
@@ -175,12 +175,8 @@ struct ContextForm: View {
         VStack(alignment: .leading, spacing: 16) {
             Labeled("Simulador") {
                 if model.devices.count > 1 {
-                    Picker("", selection: Binding(get: { model.selected ?? "" }, set: { model.select($0) })) {
-                        ForEach(model.devices) { device in
-                            Text("\(device.name) · \(device.runtime)").tag(device.udid)
-                        }
-                    }
-                    .labelsHidden()
+                    Choice(options: model.devices.map { ($0.udid, "\($0.name) · \($0.runtime)") },
+                           selection: Binding(get: { model.selected ?? "" }, set: { model.select($0) }))
                 } else {
                     Text(model.device.map { "\($0.name) · \($0.runtime)" } ?? tr("Ningún simulador arrancado"))
                 }
@@ -200,7 +196,7 @@ struct ContextForm: View {
             }
             Toggle("Solo mis apps", isOn: $onlyMine)
         }
-        .textFieldStyle(.roundedBorder)
+        .textFieldStyle(SoftFieldStyle())
         .toggleStyle(.switch)
         .padding(20)
         .frame(width: 360, alignment: .leading)
@@ -758,30 +754,17 @@ struct StatusBarForm: View {
                 Labeled("Hora") { TextField("9:41", text: $model.statusBar.time).frame(width: 90) }
                 Divider()
                 Labeled("Wi-Fi") {
-                    Picker("Wi-Fi", selection: $model.statusBar.wifiOn) {
-                        Text("Conectado").tag(true)
-                        Text("Apagado").tag(false)
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
+                    Segments(options: [(true, tr("Conectado")), (false, tr("Apagado"))], selection: $model.statusBar.wifiOn, fill: true)
                     if model.statusBar.wifiOn { level("Intensidad", $model.statusBar.wifiBars, upTo: 3) }
                 }
                 Divider()
                 Labeled("Red celular") {
-                    Picker("Red celular", selection: $model.statusBar.cellular) {
-                        ForEach(Simctl.StatusBar.cellularModes, id: \.id) { Text(tr($0.name)).tag($0.id) }
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
+                    Segments(options: Simctl.StatusBar.cellularModes.map { ($0.id, tr($0.name)) }, selection: $model.statusBar.cellular, fill: true)
                     if model.statusBar.cellular == "active" {
                         level("Barras", $model.statusBar.cellularBars, upTo: 4)
                         HStack(spacing: 10) {
                             Text("Datos").foregroundStyle(.secondary).frame(width: 74, alignment: .leading)
-                            Picker("Datos", selection: $model.statusBar.data) {
-                                ForEach(Simctl.StatusBar.dataTypes, id: \.id) { Text(tr($0.name)).tag($0.id) }
-                            }
-                            .pickerStyle(.segmented)
-                            .labelsHidden()
+                            Segments(options: Simctl.StatusBar.dataTypes.map { ($0.id, tr($0.name)) }, selection: $model.statusBar.data, fill: true)
                         }
                         .disabled(model.statusBar.wifiOn)
                         if model.statusBar.wifiOn {
@@ -860,11 +843,7 @@ struct StatusBarForm: View {
     private func level(_ name: String, _ value: Binding<Int>, upTo top: Int) -> some View {
         HStack(spacing: 10) {
             Text(tr(name)).foregroundStyle(.secondary).frame(width: 74, alignment: .leading)
-            Picker(name, selection: value) {
-                ForEach(0...top, id: \.self) { Text("\($0)").tag($0) }
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
+            Segments(options: (0...top).map { ($0, "\($0)") }, selection: value, fill: true)
         }
     }
 }
