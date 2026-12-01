@@ -26,7 +26,7 @@
 > 界面提供西班牙语、英语、简体中文和日语，默认跟随系统语言，也可以在 `…` 菜单中切换。下面的录屏是西班牙语界面。
 
 <p align="center">
-  <img src="assets/red.gif" alt="Saguru 在模拟器旁展开并捕获应用的请求" width="900">
+  <img src="assets/red.gif" alt="Saguru 捕获应用的请求，并把其中一个变成 Mock" width="900">
 </p>
 
 ## 为什么选择 Saguru
@@ -88,7 +88,7 @@ saguru
 在工具打开时接入摄像头、iPhone 或 Android 手机，它会自动出现在列表中并标记为“新”；如果 Android 手机还没有允许 USB 调试，Saguru 会直接在那里提示。
 
 <p align="center">
-  <img src="assets/camara.gif" alt="模拟器中的应用获得相机，识别二维码并拍照" width="820">
+  <img src="assets/camara.gif" alt="模拟器中的应用获得相机并识别二维码" width="820">
 </p>
 
 此外，Saguru 还让 Vision 能在模拟器中识别条码，而默认情况下它不会返回任何结果。
@@ -96,7 +96,7 @@ saguru
 ### 其余功能，都在同一个面板里
 
 <p align="center">
-  <img src="assets/recorrido.gif" alt="依次展示通知、相册、定位、外观、状态栏和辅助功能" width="820">
+  <img src="assets/recorrido.gif" alt="依次展示通知、定位、外观、状态栏和辅助功能" width="820">
 </p>
 
 | | 工具 | 功能 |
@@ -115,7 +115,7 @@ saguru
 | | **颜色** | 屏幕调色板、应用资源目录中的具名颜色，以及取色器。点击即可复制 SwiftUI 的 `Color` |
 
 <p align="center">
-  <img src="assets/datos-diseno.gif" alt="应用文件、网格和调色板" width="820">
+  <img src="assets/datos-diseno.gif" alt="应用数据库与文件、网格和调色板" width="820">
 </p>
 
 ### 项目：配置属于应用，只有你愿意时才保存

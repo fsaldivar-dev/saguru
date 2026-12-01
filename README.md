@@ -30,7 +30,7 @@ acciones. Reúne en un solo sitio lo que normalmente pide varias herramientas, u
 dispositivo real.
 
 <p align="center">
-  <img src="assets/red.gif" alt="Saguru se despliega junto al Simulador y captura las peticiones de la app" width="900">
+  <img src="assets/red.gif" alt="Saguru captura las peticiones de la app y convierte una en un mock" width="900">
 </p>
 
 ## Por qué Saguru
@@ -119,7 +119,7 @@ permite, porque un iPhone no deja ejecutar nada que no sea una app instalada.
 Si conectas una cámara, un iPhone o un Android con la herramienta abierta, aparece sola en la lista, marcada como nueva; si al Android le falta aceptar la depuración USB, Saguru te lo dice ahí mismo.
 
 <p align="center">
-  <img src="assets/camara.gif" alt="La app del simulador recibe una cámara, lee un QR y toma una foto" width="820">
+  <img src="assets/camara.gif" alt="La app del simulador recibe una cámara y lee un QR" width="820">
 </p>
 
 De paso, Saguru hace que Vision lea códigos de barras en el simulador, donde por defecto no devuelve nada.
@@ -127,7 +127,7 @@ De paso, Saguru hace que Vision lea códigos de barras en el simulador, donde po
 ### Todo lo demás, en el mismo panel
 
 <p align="center">
-  <img src="assets/recorrido.gif" alt="Recorrido por notificaciones, galería, ubicación, apariencia, barra de estado y accesibilidad" width="820">
+  <img src="assets/recorrido.gif" alt="Recorrido por notificaciones, ubicación, apariencia, barra de estado y accesibilidad" width="820">
 </p>
 
 | | Herramienta | Qué hace |
@@ -146,7 +146,7 @@ De paso, Saguru hace que Vision lea códigos de barras en el simulador, donde po
 | | **Colores** | La paleta de la pantalla, los colores con nombre del catálogo de la app y un cuentagotas. Un clic copia el `Color` de SwiftUI |
 
 <p align="center">
-  <img src="assets/datos-diseno.gif" alt="Archivos de la app, cuadrícula y paleta de colores" width="820">
+  <img src="assets/datos-diseno.gif" alt="Bases de datos y archivos de la app, cuadrícula y paleta de colores" width="820">
 </p>
 
 ### Proyectos: lo que configuras es de la app, y solo se guarda si quieres

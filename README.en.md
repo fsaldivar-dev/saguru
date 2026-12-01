@@ -26,7 +26,7 @@
 > The interface comes in Spanish, English, Simplified Chinese and Japanese; it follows your system language and can be changed from the `…` menu. The recordings below show it in Spanish.
 
 <p align="center">
-  <img src="assets/red.gif" alt="Saguru unfolds beside the Simulator and captures the app's requests" width="900">
+  <img src="assets/red.gif" alt="Saguru captures the app's requests and turns one into a mock" width="900">
 </p>
 
 ## Why Saguru
@@ -88,7 +88,7 @@ Testing a capture flow used to mean printing the ID, holding the phone, tilting 
 Plug in a camera, an iPhone or an Android phone while the tool is open and it shows up in the list by itself, marked as new; if the Android phone still has to accept USB debugging, Saguru says so right there.
 
 <p align="center">
-  <img src="assets/camara.gif" alt="The app in the simulator receives a camera, reads a QR code and takes a photo" width="820">
+  <img src="assets/camara.gif" alt="The app in the simulator receives a camera and reads a QR code" width="820">
 </p>
 
 Along the way, Saguru makes Vision read barcodes in the simulator, where by default it returns nothing.
@@ -96,7 +96,7 @@ Along the way, Saguru makes Vision read barcodes in the simulator, where by defa
 ### Everything else, in the same panel
 
 <p align="center">
-  <img src="assets/recorrido.gif" alt="A tour through notifications, gallery, location, appearance, status bar and accessibility" width="820">
+  <img src="assets/recorrido.gif" alt="A tour through notifications, location, appearance, status bar and accessibility" width="820">
 </p>
 
 | | Tool | What it does |
@@ -115,7 +115,7 @@ Along the way, Saguru makes Vision read barcodes in the simulator, where by defa
 | | **Colours** | The screen's palette, the named colours of the app's catalogue and an eyedropper. One click copies the SwiftUI `Color` |
 
 <p align="center">
-  <img src="assets/datos-diseno.gif" alt="App files, grid and colour palette" width="820">
+  <img src="assets/datos-diseno.gif" alt="App databases and files, grid and colour palette" width="820">
 </p>
 
 ### Projects: what you set up belongs to the app, and is kept only if you want

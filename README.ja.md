@@ -26,7 +26,7 @@
 > インターフェイスはスペイン語、英語、簡体字中国語、日本語に対応しています。システムの言語に従い、`…` メニューから切り替えられます。以下の録画はスペイン語の画面です。
 
 <p align="center">
-  <img src="assets/red.gif" alt="Saguru がシミュレータの横に開き、アプリのリクエストを捕捉する" width="900">
+  <img src="assets/red.gif" alt="Saguru がアプリのリクエストを捕捉し、その 1 つをモックにする" width="900">
 </p>
 
 ## Saguru を選ぶ理由
@@ -88,7 +88,7 @@ Saguru からアプリを起動すると、アプリの出力（`print`、`NSLog
 ツールを開いたままカメラ、iPhone、Android 端末を接続すると、自動的に一覧に現れて「新規」と表示されます。Android 側で USB デバッグの許可がまだなら、Saguru がその場で知らせます。
 
 <p align="center">
-  <img src="assets/camara.gif" alt="シミュレータ上のアプリがカメラを受け取り、QR を読み取り、写真を撮る" width="820">
+  <img src="assets/camara.gif" alt="シミュレータ上のアプリがカメラを受け取り、QR を読み取る" width="820">
 </p>
 
 あわせて Saguru は、標準では何も返さないシミュレータ上の Vision で、バーコードを読めるようにします。
@@ -96,7 +96,7 @@ Saguru からアプリを起動すると、アプリの出力（`print`、`NSLog
 ### そのほかも、同じパネルに
 
 <p align="center">
-  <img src="assets/recorrido.gif" alt="通知、ギャラリー、位置情報、外観、ステータスバー、アクセシビリティを順に表示" width="820">
+  <img src="assets/recorrido.gif" alt="通知、位置情報、外観、ステータスバー、アクセシビリティを順に表示" width="820">
 </p>
 
 | | ツール | 内容 |
@@ -115,7 +115,7 @@ Saguru からアプリを起動すると、アプリの出力（`print`、`NSLog
 | | **カラー** | 画面のパレット、アプリのカタログにある名前つきカラー、スポイト。クリックで SwiftUI の `Color` をコピーします |
 
 <p align="center">
-  <img src="assets/datos-diseno.gif" alt="アプリのファイル、グリッド、カラーパレット" width="820">
+  <img src="assets/datos-diseno.gif" alt="アプリのデータベースとファイル、グリッド、カラーパレット" width="820">
 </p>
 
 ### プロジェクト：設定はアプリのもの。保存するのは望んだときだけ
