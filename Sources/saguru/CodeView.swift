@@ -259,6 +259,8 @@ enum MockDocument {
 /// and the usual values of some headers.
 struct HTTPEditor: NSViewRepresentable {
     @Binding var text: String
+    /// The text is a body and nothing else: no status line and no headers before it.
+    var bodyOnly = false
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -325,10 +327,10 @@ struct HTTPEditor: NSViewRepresentable {
 
         func textDidChange(_ notification: Notification) {
             guard let view = notification.object as? CompletingTextView else { return }
-            if typed { renameStatus(view) }
+            if typed, !parent.bodyOnly { renameStatus(view) }
             restyle(view)
             parent.text = view.string
-            if typed, !view.suggesting, view.suggestions()?.options.isEmpty == false {
+            if typed, !parent.bodyOnly, !view.suggesting, view.suggestions()?.options.isEmpty == false {
                 view.suggesting = true
                 view.complete(nil)
                 view.suggesting = false
@@ -363,7 +365,7 @@ struct HTTPEditor: NSViewRepresentable {
             let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
             let colored = NSMutableAttributedString()
             if text.utf16.count < 150_000 {
-                var inBody = false
+                var inBody = parent.bodyOnly
                 for (index, line) in lines.enumerated() {
                     if index > 0 { colored.append(NSAttributedString(string: "\n")) }
                     let line = String(line)

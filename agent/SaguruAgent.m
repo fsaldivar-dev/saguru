@@ -42,13 +42,52 @@ static NSString *Route(NSURL *url) {
     return parts.string ?: url.absoluteString;
 }
 
-/// The mock for a request, if Saguru has one enabled. The file is read again whenever it changes.
-static NSDictionary *MockFor(NSURLRequest *request) {
+/// A mock's address as a pattern: "*" stands for anything, and ":name" for one piece of the path, so
+/// "https://api.example.com/users/:id" answers for every user. One that starts with "/" is for any server.
+static NSRegularExpression *Pattern(NSString *address) {
+    NSMutableString *regex = [NSMutableString stringWithString:@"^"];
+    if ([address hasPrefix:@"/"]) [regex appendString:@"[A-Za-z][A-Za-z0-9+.-]*://[^/]+"];
+    NSUInteger length = address.length;
+    for (NSUInteger i = 0; i < length; i++) {
+        unichar c = [address characterAtIndex:i];
+        if (c == '*') { [regex appendString:@".*"]; continue; }
+        if (c == ':' && i > 0 && [address characterAtIndex:i - 1] == '/' && i + 1 < length && [NSCharacterSet.letterCharacterSet characterIsMember:[address characterAtIndex:i + 1]]) {
+            while (i + 1 < length && ([NSCharacterSet.alphanumericCharacterSet characterIsMember:[address characterAtIndex:i + 1]] || [address characterAtIndex:i + 1] == '_')) i++;
+            [regex appendString:@"[^/]+"];
+            continue;
+        }
+        [regex appendString:[NSRegularExpression escapedPatternForString:[NSString stringWithCharacters:&c length:1]]];
+    }
+    [regex appendString:@"$"];
+    return [NSRegularExpression regularExpressionWithPattern:regex options:0 error:nil];
+}
+
+/// Whether a mock that only answers some requests answers this one: those whose query, headers or body hold a text.
+static BOOL Holds(NSDictionary *mock, NSURLRequest *request, NSData *body) {
+    NSString *where = mock[@"whenIn"], *text = mock[@"whenContains"];
+    if (![where isKindOfClass:NSString.class] || where.length == 0 || ![text isKindOfClass:NSString.class] || text.length == 0) return YES;
+    NSString *hay = @"";
+    if ([where isEqualToString:@"query"]) hay = request.URL.query.stringByRemovingPercentEncoding ?: request.URL.query ?: @"";
+    else if ([where isEqualToString:@"header"]) {
+        NSMutableString *lines = [NSMutableString string];
+        [request.allHTTPHeaderFields enumerateKeysAndObjectsUsingBlock:^(NSString *key, NSString *value, BOOL *stop) { [lines appendFormat:@"%@: %@\n", key, value]; }];
+        hay = lines;
+    } else if ([where isEqualToString:@"body"]) hay = [[NSString alloc] initWithData:body ?: [NSData data] encoding:NSUTF8StringEncoding] ?: @"";
+    return [hay rangeOfString:text options:NSCaseInsensitiveSearch].location != NSNotFound;
+}
+
+/// The answer for a request, if Saguru has a mock for it. The first mock of the list that fits the request's
+/// method and address is the one (Saguru puts exact addresses first); which of its answers is given depends on
+/// the mock: one after another on each request, one at random, or else the first whose rule the request meets
+/// and, when none does, the one marked as the mock's own. The file is read again whenever it changes.
+static NSDictionary *MockFor(NSURLRequest *request, NSData *body) {
     static NSArray *mocks;
+    static NSArray *patterns;
     static NSDate *loaded;
+    static NSMutableDictionary *turns;
     static NSObject *lock;
     static dispatch_once_t once;
-    dispatch_once(&once, ^{ lock = [NSObject new]; });
+    dispatch_once(&once, ^{ lock = [NSObject new]; turns = [NSMutableDictionary dictionary]; });
     @synchronized (lock) {
         NSString *path = [gFolder stringByAppendingPathComponent:@"mocks.json"];
         NSDate *modified = [NSFileManager.defaultManager attributesOfItemAtPath:path error:nil][NSFileModificationDate];
@@ -56,12 +95,35 @@ static NSDictionary *MockFor(NSURLRequest *request) {
             NSData *data = [NSData dataWithContentsOfFile:path];
             id parsed = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
             mocks = [parsed isKindOfClass:NSArray.class] ? parsed : @[];
+            NSMutableArray *made = [NSMutableArray array];
+            for (NSDictionary *mock in mocks) [made addObject:Pattern([mock[@"url"] isKindOfClass:NSString.class] ? mock[@"url"] : @"") ?: (id)NSNull.null];
+            patterns = made;
             loaded = modified;
         }
         NSString *method = request.HTTPMethod.uppercaseString ?: @"GET";
         NSString *route = Route(request.URL);
-        for (NSDictionary *mock in mocks) {
-            if ([mock[@"method"] isEqual:method] && [mock[@"url"] isEqual:route]) return mock;
+        for (NSUInteger i = 0; i < mocks.count; i++) {
+            NSDictionary *mock = mocks[i];
+            if (![mock isKindOfClass:NSDictionary.class]) continue;
+            if (![mock[@"method"] isEqual:method] && ![mock[@"method"] isEqual:@"ANY"]) continue;
+            NSRegularExpression *pattern = patterns[i];
+            if ((id)pattern == NSNull.null || [pattern numberOfMatchesInString:route options:0 range:NSMakeRange(0, route.length)] == 0) continue;
+            NSArray *answers = [mock[@"responses"] isKindOfClass:NSArray.class] ? mock[@"responses"] : nil;
+            if (answers.count == 0) continue;
+            NSString *mode = [mock[@"mode"] isKindOfClass:NSString.class] ? mock[@"mode"] : @"";
+            if ([mode isEqualToString:@"sequence"]) {
+                NSString *key = [mock[@"id"] isKindOfClass:NSString.class] ? mock[@"id"] : [NSString stringWithFormat:@"%lu", (unsigned long)i];
+                NSUInteger turn = [turns[key] unsignedIntegerValue];
+                turns[key] = @(turn + 1);
+                return answers[turn % answers.count];
+            }
+            if ([mode isEqualToString:@"random"]) return answers[arc4random_uniform((uint32_t)answers.count)];
+            for (NSDictionary *answer in answers) {
+                NSString *where = answer[@"whenIn"];
+                if ([where isKindOfClass:NSString.class] && where.length && Holds(answer, request, body)) return answer;
+            }
+            NSUInteger own = [mock[@"default"] unsignedIntegerValue];
+            return answers[own < answers.count ? own : 0];
         }
         return nil;
     }
@@ -247,7 +309,7 @@ static NSURLSession *CarryingSessionFor(NSURLSessionTask *task) {
     if (saved) start[@"body"] = saved;
     Emit(start);
 
-    NSDictionary *mock = MockFor(request);
+    NSDictionary *mock = MockFor(request, body);
     if (mock) {
         double delay = [mock[@"delay"] doubleValue] / 1000.0;
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay * NSEC_PER_SEC)), dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
@@ -263,6 +325,16 @@ static NSURLSession *CarryingSessionFor(NSURLSessionTask *task) {
 
 - (void)answerWithMock:(NSDictionary *)mock {
     @synchronized (self) { if (_stopped) return; }
+    // A mock can also be the network failing: no connection, no answer in time, the connection dropped.
+    NSString *fault = [mock[@"fault"] isKindOfClass:NSString.class] ? mock[@"fault"] : @"";
+    if (fault.length) {
+        NSInteger code = [fault isEqualToString:@"offline"] ? NSURLErrorNotConnectedToInternet
+            : [fault isEqualToString:@"timeout"] ? NSURLErrorTimedOut : NSURLErrorNetworkConnectionLost;
+        NSError *error = [NSError errorWithDomain:NSURLErrorDomain code:code userInfo:@{NSURLErrorFailingURLErrorKey: self.request.URL ?: [NSURL URLWithString:@"about:blank"]}];
+        [self.client URLProtocol:self didFailWithError:error];
+        [self reportEnd:error mocked:YES];
+        return;
+    }
     NSData *body = mock[@"body"] ? [NSData dataWithContentsOfFile:mock[@"body"]] : nil;
     NSDictionary *headers = [mock[@"headers"] isKindOfClass:NSDictionary.class] ? mock[@"headers"] : @{};
     NSHTTPURLResponse *response = [[NSHTTPURLResponse alloc] initWithURL:self.request.URL statusCode:[mock[@"status"] integerValue]
