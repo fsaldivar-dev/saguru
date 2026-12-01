@@ -241,10 +241,22 @@ final class ConsoleModel: ObservableObject {
         streamRest = Data()
     }
 
+    /// Makes room. The system's own lines go first, oldest first: they are many and mostly hidden, and must
+    /// not push out what the app itself said. Only when there are none left do the app's oldest lines go.
+    private func trim(_ excess: Int) {
+        var left = excess
+        lines.removeAll { line in
+            guard left > 0, line.kind == .system else { return false }
+            left -= 1
+            return true
+        }
+        if left > 0 { lines.removeFirst(min(left, lines.count)) }
+    }
+
     private func add(_ text: String, _ kind: LogLine.Kind) {
         count += 1
         lines.append(LogLine(id: count, text: text, kind: kind))
-        if lines.count > Self.limit { lines.removeFirst(lines.count - Self.limit + 500) }
+        if lines.count > Self.limit { trim(lines.count - Self.limit + 500) }
         dirty = true
     }
 
