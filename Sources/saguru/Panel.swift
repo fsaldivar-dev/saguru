@@ -76,7 +76,7 @@ final class PanelController: NSObject, NSApplicationDelegate {
         (backdrop, _) = makePanel(BackdropView())
         backdrop.ignoresMouseEvents = true
         // The tray sits below the docked panel (which itself sits below the device), so it never covers the panel.
-        backdrop.level = .normal - 2
+        backdrop.level = .normal
         // Developer builds lose the Accessibility permission whenever the signature changes, so it is
         // asked for at every launch that does not have it. macOS applies it after a relaunch.
 
@@ -108,7 +108,7 @@ final class PanelController: NSObject, NSApplicationDelegate {
             }
             return
         }
-        let (window, above) = found
+        let (window, above, anchor, under) = found
         model.simulatorWindow = window.topLeft
         if sim == nil { model.refreshDevices() }
         if window != sim, window.number != sim?.number {
@@ -155,7 +155,7 @@ final class PanelController: NSObject, NSApplicationDelegate {
             if !rail.isVisible { rail.orderFrontRegardless() }
             if !floating, !above.contains(rail.windowNumber) { rail.order(.above, relativeTo: window.number) }
         }
-        followDrawer(window, screen: screen, above: above)
+        followDrawer(window, screen: screen, above: above, anchor: anchor, under: under)
         followOverlay(window, isAbove: floating || above.contains(overlay.windowNumber))
     }
 
@@ -164,7 +164,8 @@ final class PanelController: NSObject, NSApplicationDelegate {
     /// Where the Simulator's window was (top-left coordinates) before the panel was expanded.
     private var restoreTo: CGPoint?
 
-    private func followDrawer(_ window: SimWindow, screen: NSScreen?, above: Set<Int>) {
+    private func followDrawer(_ window: SimWindow, screen: NSScreen?, above: Set<Int>, anchor: Int, under: [Int]) {
+        var docked = false
         let gap: CGFloat = 6
         let railOnRight = rail.frame.minX >= window.frame.midX
         var united = window.frame
@@ -207,15 +208,19 @@ final class PanelController: NSObject, NSApplicationDelegate {
             } else if !drawer.isVisible {
                 drawer.orderFrontRegardless()
             }
-            // Docked, the panel sits one level below the device, so the Simulator's own windows — above all its
-            // post-capture thumbnail (right-click → save as GIF) — show on top of it instead of being covered.
+            // Docked, the panel sits just under the Simulator's windows: under the device, and under whatever
+            // else of the Simulator's is in front of it, above all its post-capture thumbnail (right-click →
+            // save as GIF), which must show on top of the panel. Just under, and no lower: the window of another
+            // app that the Simulator is in front of must not cover the panel.
             // Expanded, it is a full-screen takeover and floats above with the rest.
             if expanded {
                 let level: NSWindow.Level = floating ? .floating : .normal
                 if drawer.level != level { drawer.level = level }
                 if !floating, !above.contains(drawer.windowNumber) { drawer.order(.above, relativeTo: window.number) }
-            } else if drawer.level != .normal - 1 {
-                drawer.level = .normal - 1
+            } else {
+                docked = true
+                if drawer.level != .normal { drawer.level = .normal }
+                if under.first != drawer.windowNumber { drawer.order(.below, relativeTo: anchor) }
             }
             // The tray behind both: around the two of them, or the whole screen when expanded.
             united = expanded ? visible.insetBy(dx: 12, dy: 12) : united.union(target)
@@ -229,8 +234,11 @@ final class PanelController: NSObject, NSApplicationDelegate {
 
         let tray = united.insetBy(dx: -8, dy: -8)
         if backdrop.frame != tray { backdrop.setFrame(tray, display: true) }
-        // Always just under the Simulator's window, whichever app is in front.
-        if !backdrop.isVisible || changed || tick % 12 == 0 { backdrop.order(.below, relativeTo: window.number) }
+        // The tray is the lowest of the lot: under the docked panel, or else just under the Simulator's windows.
+        let wanted = docked ? [drawer.windowNumber, backdrop.windowNumber] : [backdrop.windowNumber]
+        if !backdrop.isVisible || changed || Array(under.prefix(wanted.count)) != wanted {
+            backdrop.order(.below, relativeTo: docked ? drawer.windowNumber : anchor)
+        }
     }
 
     private func followOverlay(_ window: SimWindow, isAbove: Bool) {
@@ -309,13 +317,16 @@ final class PanelController: NSObject, NSApplicationDelegate {
     }
 
     /// Frontmost on-screen Simulator window, which the panel hangs off. Needs no special permission.
-    /// `above` lists which of our own windows are stacked in front of it.
-    private static func simulatorWindow(ignoring own: [Int]) -> (SimWindow, above: Set<Int>)? {
+    /// `above` lists which of our own windows are stacked in front of it. `anchor` is the lowest of the Simulator's
+    /// windows that sit together just behind it (itself when there is none), and `under` the two windows right
+    /// below that one: where the docked panel and the tray belong.
+    private static func simulatorWindow(ignoring own: [Int]) -> (SimWindow, above: Set<Int>, anchor: Int, under: [Int])? {
         guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
             as? [[String: Any]] else { return nil }
         let primaryHeight = NSScreen.screens.first?.frame.height ?? 0
         var above = Set<Int>()
-        for window in list where (window[kCGWindowLayer as String] as? Int) == 0 {
+        let normal = list.filter { ($0[kCGWindowLayer as String] as? Int) == 0 }
+        for (index, window) in normal.enumerated() {
             let number = window[kCGWindowNumber as String] as? Int ?? 0
             let owner = window[kCGWindowOwnerName as String] as? String ?? ""
             let title = window[kCGWindowName as String] as? String ?? ""
@@ -326,7 +337,15 @@ final class PanelController: NSObject, NSApplicationDelegate {
                NSScreen.screens.contains(where: { $0.frame.intersects(CGRect(x: x, y: primaryHeight - y - h, width: w, height: h)) }) {
                 let sim = SimWindow(number: number, title: title, topLeft: CGRect(x: x, y: y, width: w, height: h),
                                     frame: CGRect(x: x, y: primaryHeight - y - h, width: w, height: h))
-                return (sim, above)
+                var anchor = number, under: [Int] = [], ownStreak = true
+                for lower in normal[(index + 1)...] {
+                    let lowerNumber = lower[kCGWindowNumber as String] as? Int ?? 0
+                    if ownStreak, lower[kCGWindowOwnerName as String] as? String == "Simulator" { anchor = lowerNumber; continue }
+                    ownStreak = false
+                    under.append(lowerNumber)
+                    if under.count == 2 { break }
+                }
+                return (sim, above, anchor, under)
             }
             if own.contains(number) { above.insert(number) }
         }
