@@ -42,6 +42,19 @@ static char kInputs, kOutputs, kRunning, kTypes, kSub, kBusy, kPickerCamera, kPi
 
 // MARK: Pretend objects (never initialised the normal way: created bare and answered by these overrides)
 
+static id Bare(Class c);
+
+/// The frame rates the one format offers. Code that picks a format by its rates, or takes the first range,
+/// finds what a phone's wide camera has at 1080p.
+@interface SaguruRange : AVFrameRateRange @end
+@implementation SaguruRange
+- (Float64)minFrameRate { return 1; }
+- (Float64)maxFrameRate { return 30; }
+- (CMTime)minFrameDuration { return CMTimeMake(1, 30); }
+- (CMTime)maxFrameDuration { return CMTimeMake(1, 1); }
+- (NSString *)description { return @"<SaguruRange 1 - 30>"; }
+@end
+
 /// The one format the pretend camera offers: what a phone's wide camera reports for 1080p video.
 @interface SaguruFormat : AVCaptureDeviceFormat @end
 @implementation SaguruFormat
@@ -56,7 +69,11 @@ static char kInputs, kOutputs, kRunning, kTypes, kSub, kBusy, kPickerCamera, kPi
 - (CGFloat)videoZoomFactorUpscaleThreshold { return 1; }
 - (NSArray *)supportedMaxPhotoDimensions { CMVideoDimensions a = {1920, 1440}, b = {4032, 3024}; return @[[NSValue valueWithBytes:&a objCType:@encode(CMVideoDimensions)], [NSValue valueWithBytes:&b objCType:@encode(CMVideoDimensions)]]; }
 - (CMVideoDimensions)highResolutionStillImageDimensions { return (CMVideoDimensions){4032, 3024}; }
-- (NSArray *)videoSupportedFrameRateRanges { return @[]; }
+- (NSArray *)videoSupportedFrameRateRanges {
+    static NSArray *ranges; static dispatch_once_t once;
+    dispatch_once(&once, ^{ ranges = @[Bare(SaguruRange.class)]; });
+    return ranges;
+}
 - (float)minISO { return 30; }
 - (float)maxISO { return 3000; }
 - (CMTime)minExposureDuration { return CMTimeMake(1, 10000); }
@@ -333,6 +350,13 @@ static void FindCodes(void) {
 // MARK: Feeding
 
 static NSArray *Listed(id session, char *key);
+static AVAuthorizationStatus CameraStatus(void);
+
+/// Whether a session is really showing the camera: started, with a camera put into it, and the app allowed
+/// to use it. A phone gives nothing otherwise, so an app that forgot one of them must not look fine here.
+static BOOL Live(AVCaptureSession *session, BOOL allowed) {
+    return allowed && [objc_getAssociatedObject(session, &kRunning) boolValue] && Listed(session, &kInputs).count > 0;
+}
 
 static SaguruConnection *ConnectionOf(id owner) { return objc_getAssociatedObject(owner, &kConn); }
 /// Outputs start lying on their side like the sensor (0°); a preview layer starts upright (90°).
@@ -388,8 +412,9 @@ static void Tick(void) {
     if (count % 12 == 0) FindCodes();
     NSArray *sessions;
     @synchronized (gSessions) { sessions = gSessions.allObjects; }
+    BOOL allowed = CameraStatus() == AVAuthorizationStatusAuthorized;
     for (AVCaptureSession *session in sessions) {
-        if (![objc_getAssociatedObject(session, &kRunning) boolValue]) continue;
+        if (!Live(session, allowed)) continue;
         for (AVCaptureOutput *output in Listed(session, &kOutputs)) {
             SaguruConnection *connection = ConnectionOf(output);
             if (connection.off) continue;
@@ -427,6 +452,8 @@ static void Tick(void) {
                 SaguruConnection *connection = ConnectionOf(layer);
                 int turns = connection ? Turns(connection.angle) : 0;
                 AVCaptureSession *session = layer.session;
+                // Black, as on a phone, until its session is really showing the camera.
+                if (session && !Live(session, allowed)) { sub.contents = nil; continue; }
                 BOOL mirror = connection.manualMirror ? connection.mirrored : (session && UsesFront(session));
                 CGSize size = layer.bounds.size;
                 [CATransaction begin]; [CATransaction setDisableActions:YES];
@@ -992,11 +1019,11 @@ __attribute__((constructor)) static void SaguruCameraLoad(void) {
     if (!folder) return;
     gFolder = @(folder);
     gFramePath = [gFolder stringByAppendingPathComponent:@"frame.bgra"];
-    Net(SaguruCamera.class, AVCaptureDevice.class); Net(SaguruFormat.class, AVCaptureDeviceFormat.class);
+    Net(SaguruCamera.class, AVCaptureDevice.class); Net(SaguruFormat.class, AVCaptureDeviceFormat.class); Net(SaguruRange.class, AVFrameRateRange.class);
     Net(SaguruInput.class, AVCaptureDeviceInput.class); Net(SaguruConnection.class, AVCaptureConnection.class);
     Net(SaguruPhoto.class, AVCapturePhoto.class); Net(SaguruResolved.class, AVCaptureResolvedPhotoSettings.class);
     Net(SaguruCode.class, AVMetadataMachineReadableCodeObject.class);
-    for (Class bare in @[SaguruCamera.class, SaguruFormat.class, SaguruInput.class, SaguruConnection.class, SaguruPhoto.class, SaguruResolved.class, SaguruCode.class]) Mortal(bare);
+    for (Class bare in @[SaguruCamera.class, SaguruFormat.class, SaguruInput.class, SaguruConnection.class, SaguruPhoto.class, SaguruResolved.class, SaguruCode.class, SaguruRange.class]) Mortal(bare);
     gContext = [CIContext context];
     gDetect = dispatch_queue_create("dev.saguru.camera.codes", DISPATCH_QUEUE_SERIAL);
     gSessions = [NSHashTable weakObjectsHashTable]; gLayers = [NSHashTable weakObjectsHashTable];

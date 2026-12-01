@@ -4,6 +4,14 @@
 #import <sys/mman.h>
 #import <fcntl.h>
 
+@interface Counter : NSObject <AVCaptureVideoDataOutputSampleBufferDelegate> @property int frames; @end
+@implementation Counter
+- (void)captureOutput:(AVCaptureOutput *)o didOutputSampleBuffer:(CMSampleBufferRef)b fromConnection:(AVCaptureConnection *)c { self.frames++; }
+@end
+static void Wait(double seconds) { [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:seconds]]; }
+/// Frames a session's output is given in the next half second.
+static int Frames(Counter *counter) { Wait(0.15); counter.frames = 0; Wait(0.5); return counter.frames; }
+
 static int failed;
 static void Check(BOOL good, const char *what) { printf("%s %s\n", good ? "bien" : "MAL ", what); if (!good) failed = 1; }
 
@@ -36,5 +44,20 @@ int main(void) { @autoreleasepool {
 
     header[5] = 0;
     Check([AVCaptureDevice authorizationStatusForMediaType:AVMediaTypeVideo] == AVAuthorizationStatusAuthorized, "de vuelta a permitida, sin relanzar");
+    // A session shows the camera only when it would on a phone: started, with a camera in it, and allowed.
+    Check(camera.activeFormat.videoSupportedFrameRateRanges.count > 0 && camera.activeFormat.videoSupportedFrameRateRanges.firstObject.maxFrameRate == 30, "el formato dice a qué velocidades graba");
+    AVCaptureSession *session = [AVCaptureSession new];
+    AVCaptureVideoDataOutput *video = [AVCaptureVideoDataOutput new]; Counter *counter = [Counter new];
+    [video setSampleBufferDelegate:counter queue:dispatch_queue_create("frames", NULL)];
+    [session addOutput:video]; [session startRunning];
+    Check(Frames(counter) == 0, "sesión sin cámara añadida: no recibe imagen");
+    [session addInput:[AVCaptureDeviceInput deviceInputWithDevice:camera error:NULL]];
+    Check(Frames(counter) > 0, "sesión con cámara, arrancada y permitida: recibe imagen");
+    header[5] = 2;
+    Check(Frames(counter) == 0, "se deniega el permiso con la sesión abierta: deja de recibir imagen");
+    header[5] = 0;
+    Check(Frames(counter) > 0, "se vuelve a permitir: la imagen regresa");
+    [session stopRunning];
+    Check(Frames(counter) == 0, "sesión detenida: no recibe imagen");
     printf(failed ? "FALLA\n" : "OK\n");
 } return failed; }
