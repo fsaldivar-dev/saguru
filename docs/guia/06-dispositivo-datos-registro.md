@@ -13,6 +13,10 @@ Hora, Wi‑Fi, red celular, tipo de datos y batería, con vista previa. **Valore
 lleno, como en las capturas de Apple. El interruptor dice si la barra del simulador está modificada de verdad,
 aunque la hayas cambiado antes de relanzar Saguru.
 
+<p align="center">
+  <img src="../../assets/guia/pantallas/barra.jpg" alt="La barra de estado con hora, Wi‑Fi, red celular y batería, y su vista previa" width="820">
+</p>
+
 La hora debe ir como `9:41`; el simulador rechaza otros formatos y, curiosamente, las horas en punto (`12:00`).
 
 ## Accesibilidad
@@ -28,6 +32,10 @@ Cuatro partes:
 - **Ajustes:** tamaño del texto, más contraste, animaciones lentas, negrita, reducir movimiento y transparencia,
   invertir, formas de botones y diferenciar sin color.
 
+<p align="center">
+  <img src="../../assets/guia/pantallas/a11y.jpg" alt="La auditoría de accesibilidad: una puntuación y los hallazgos, marcados sobre el simulador" width="820">
+</p>
+
 Necesita el permiso de Accesibilidad y que la ventana del Simulador esté en el escritorio actual.
 
 ## Datos de la app
@@ -39,10 +47,18 @@ Necesita el permiso de Accesibilidad y que la ventana del Simulador esté en el 
 - **Archivos:** lo que hay en el contenedor, con su tamaño.
 - **Acciones:** abrir el contenedor en Finder, borrar los datos y relanzar la app en otro idioma y región.
 
+<p align="center">
+  <img src="../../assets/guia/pantallas/datos.jpg" alt="Las bases de datos de la app: tablas a la izquierda y una consulta SQL con su resultado" width="820">
+</p>
+
 ## Registro
 
 La consola que pierdes fuera de Xcode. Pulsa **Lanzar con registro** y verás lo que la app imprime (`print`,
 `NSLog`) y los errores que el sistema registra para ella.
+
+<p align="center">
+  <img src="../../assets/guia/pantallas/registro.jpg" alt="El registro de la app, con los errores del sistema en rojo" width="820">
+</p>
 
 - **Filtrar**, **Copiar** y **Limpiar**.
 - **Sistema:** incluye todo lo que el sistema registra para la app, no solo lo que imprime y sus errores. Cuando el

@@ -8,29 +8,93 @@
 
 El simulador no tiene cámara. Saguru le da una a tu app, con la imagen que tú elijas.
 
-## Darle la cámara a la app
+## En un minuto
 
-Abre **Cámara** y pulsa **Dar la cámara a (tu app)**. Saguru relanza la app; a partir de ahí la app encuentra una
-cámara trasera y una frontal, y lo que reciben es lo que ves en la vista previa del panel. Cambiar de imagen o de
-fuente después no requiere relanzar.
+Lo que necesitas: tu app instalada en el simulador y una imagen de lo que la cámara debería ver (una credencial,
+un código QR, un ticket). En las capturas la app se llama *Captura* y lee una credencial de ejemplo.
 
-## Un caso por imagen
+### 1. Prepara la cámara
 
-Arrastra imágenes al panel o pulsa **Añadir**. Cada una es un caso de prueba: la credencial buena, la que no es una
-credencial, la recortada. Cambias de una a otra con un clic, o con ⌘1…⌘9, mientras la app sigue abierta.
+Elige tu app en el inicio de Saguru y abre **Cámara** (el icono de la cámara en la barra).
 
-## Mover la imagen como moverías el teléfono
+<p align="center">
+  <img src="../../assets/guia/pantallas/camara-1-preparar.jpg" alt="La herramienta Cámara antes de darle la cámara a la app, con los tres pasos numerados" width="820">
+</p>
 
-Sobre la vista previa hay un giroscopio, como el de un editor 3D:
+1. **Añade tus imágenes.** Arrástralas al panel o pulsa **Añadir**. Cada una es un caso de prueba: aquí, la
+   credencial buena, algo que no es una credencial y una recortada.
+2. **Elige la fuente.** *Imagen* es la que acabas de añadir. Debajo aparecen las cámaras que Saguru encuentra:
+   la del Mac, un iPhone, un Android. Están en [Otras fuentes](#otras-fuentes).
+3. **Pulsa «Dar la cámara a (tu app)».** Saguru relanza la app con la cámara dentro. Es la única vez que hace
+   falta relanzar.
 
-- El **anillo azul** gira la imagen.
-- **Arrastrar por dentro** la inclina en perspectiva.
-- El **centro** la mueve. No se puede sacar del todo del encuadre: el centro de la imagen siempre queda a la vista.
-- Abajo, el **zoom**, con botones o pellizcando, y el botón de restablecer.
+### 2. Comprueba que la app la ve
 
-**Rellenar** recorta la imagen para llenar el cuadro; **Completa** la muestra entera.
+Abre en tu app la pantalla que usa la cámara. Verá lo mismo que la vista previa del panel, y el panel lo confirma
+en verde: **(tu app) ve esta cámara**.
 
-El encuadre es de la app: en un proyecto guardado, vuelve como lo dejaste.
+<p align="center">
+  <img src="../../assets/guia/pantallas/camara-2-dada.jpg" alt="La app muestra la credencial que está en la vista previa del panel, y el panel dice que la app ve esta cámara" width="820">
+</p>
+
+Para tu app es una cámara de verdad: encuentra una trasera y una frontal, recibe fotogramas, toma fotos y lee
+texto y códigos.
+
+- **Cambiar de caso:** un clic en otra imagen, o ⌘1…⌘9. La app sigue abierta y recibe la nueva al instante.
+- **Relanzar** vuelve a lanzar la app con la cámara, para probar desde el arranque.
+- **Quitar** se la retira.
+
+### 3. Mueve la imagen como moverías el teléfono
+
+Una credencial perfectamente centrada no prueba mucho. Sobre la vista previa hay un giroscopio, como el de un
+editor 3D, para ponerla torcida, lejos o a medio encuadre:
+
+<p align="center">
+  <img src="../../assets/guia/pantallas/camara-3-giroscopio.jpg" alt="La credencial girada e inclinada con el giroscopio; la app la recibe igual" width="820">
+</p>
+
+1. El **anillo azul** gira la imagen. Arrastra su tirador.
+2. **Arrastrar por dentro** de la esfera la inclina en perspectiva, como al ladear el teléfono.
+3. El **centro** la mueve. No se puede sacar del todo del encuadre: el centro de la imagen siempre queda a la
+   vista.
+
+Debajo de la vista previa está el **zoom**, con botones o pellizcando en el trackpad, y el botón de restablecer.
+
+**Encuadre:** *Rellenar* recorta la imagen para llenar el cuadro; *Completa* la muestra entera, con bandas negras
+si hace falta.
+
+El encuadre es de la app: en un [proyecto guardado](02-proyectos.md) vuelve como lo dejaste, con sus imágenes.
+
+### 4. Prueba el permiso denegado
+
+Como la cámara es de Saguru, su permiso también, y se cambia sin relanzar. Abre **Permisos** (el icono de la mano)
+y mira la fila **Cámara**.
+
+Con **Nunca**, la app se queda en negro al momento y recibe lo mismo que en un teléfono donde el usuario dijo que
+no:
+
+<p align="center">
+  <img src="../../assets/guia/pantallas/permisos-nunca.jpg" alt="Permisos con Cámara en Nunca: la app deja de recibir imagen" width="820">
+</p>
+
+Con **Preguntar**, la app vuelve a estar como recién instalada:
+
+<p align="center">
+  <img src="../../assets/guia/pantallas/permisos-preguntar.jpg" alt="Permisos con Cámara en Preguntar y el aviso de permiso sobre la app" width="820">
+</p>
+
+1. Marca **Preguntar** en la fila Cámara.
+2. Cuando la app pide el permiso, sale un aviso como el del sistema, con el texto de uso que declara tu app
+   (`NSCameraUsageDescription`). Lo que respondas ahí se refleja en el panel.
+
+| Opción | Lo que ve la app |
+|---|---|
+| **Permitir** (por defecto) | Autorizada |
+| **Nunca** | Denegada: pedir el permiso responde que no, abrir la cámara falla con el error de iOS, y una sesión abierta deja de recibir imagen |
+| **Preguntar** | Sin decidir, hasta que respondas el aviso |
+
+Sirve para probar los flujos de «primera vez» y «permiso denegado», que en el simulador normalmente no se pueden
+provocar.
 
 ## Otras fuentes
 
@@ -41,20 +105,8 @@ El encuadre es de la app: en un proyecto guardado, vuelve como lo dejaste.
 | **La pantalla de un iPhone, por cable** | Conectar el cable, pulsar «Confiar» y abrir la app Cámara en el teléfono. Sin wifi ni iCloud; Saguru recorta el visor |
 | **Un Android por USB** | `adb`, depuración USB aceptada y Android 12 o posterior. Usa la cámara trasera |
 
+Se eligen en la lista **Fuente**, igual que una imagen, y se puede cambiar de una a otra con la app abierta.
 Si conectas un dispositivo con la herramienta abierta, aparece solo en la lista, marcado como nuevo.
-
-## El permiso de cámara
-
-Como la cámara es de Saguru, su permiso también. En **Permisos** hay una fila **Cámara**:
-
-| Opción | Lo que ve la app |
-|---|---|
-| **Permitir** (por defecto) | Autorizada |
-| **Nunca** | Denegada: pedir el permiso responde que no, abrir la cámara falla con el error de iOS, y una sesión abierta deja de recibir imagen |
-| **Preguntar** | Sin decidir. Cuando la app pide el permiso, sale un aviso como el del sistema, con el texto de uso que declara la app; lo que elijas ahí se refleja en el panel |
-
-El cambio se aplica al momento, sin relanzar. Sirve para probar los flujos de «primera vez» y «permiso denegado»,
-que en el simulador normalmente no se pueden provocar.
 
 ## Como la de un teléfono
 

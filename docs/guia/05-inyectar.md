@@ -9,6 +9,10 @@ Las herramientas del primer grupo le dan a la app lo que normalmente llega de fu
 Escribe título, subtítulo, texto, badge, sonido y los datos propios que quieras. A la derecha ves el aviso tal como
 saldrá y el payload que se envía.
 
+<p align="center">
+  <img src="../../assets/guia/pantallas/push.jpg" alt="El formulario de una notificación push, con la vista previa del aviso y el payload" width="820">
+</p>
+
 - **Vista JSON:** para editar el payload a mano o abrir un archivo `.apns`. Ahí caben los push silenciosos,
   `category`, `thread-id` y lo que el formulario no cubre.
 - Saguru avisa antes de enviar si la app no tiene permiso de notificaciones (denegado, o nunca lo pidió): iOS no
@@ -42,11 +46,11 @@ Una cuadrícula con los permisos que la app declara y su estado real: **Pregunta
 **Nunca**. Se aplican al momento; iOS puede cerrar la app al cambiar uno.
 
 <p align="center">
-  <img src="../../assets/guia/pantallas/permisos.jpg" alt="La cuadrícula de permisos, con la fila de Cámara" width="820">
+  <img src="../../assets/guia/pantallas/permisos-preguntar.jpg" alt="La cuadrícula de permisos, con Cámara en Preguntar y el aviso sobre la app" width="820">
 </p>
 
 - Solo aparecen los permisos que la app declara en su `Info.plist`: iOS no le deja pedir otros.
-- **Cámara** lo responde la cámara de Saguru; está explicado en el [capítulo 4](04-camara.md#el-permiso-de-cámara).
+- **Cámara** lo responde la cámara de Saguru; está explicado en el [capítulo 4](04-camara.md#4-prueba-el-permiso-denegado).
 - **Notificaciones** se muestra, pero solo la app puede pedirlo.
 - Face ID, seguimiento, Bluetooth, red local, voz, Salud y Casa se listan como declarados: el simulador no ofrece
   forma de cambiarlos.

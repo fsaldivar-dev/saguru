@@ -11,6 +11,10 @@ Una rejilla de puntos (2, 4, 8 o 16) y, si quieres, columnas de maquetación con
 **elementos** activado, Saguru marca los elementos de la pantalla y sus medidas por jerarquía, como en una
 herramienta de diseño, y señala los espacios que no caen en el paso de la rejilla.
 
+<p align="center">
+  <img src="../../assets/guia/pantallas/cuadricula.jpg" alt="La cuadrícula sobre la app, con las cajas y medidas de cada elemento, y la lista de elementos en el panel" width="820">
+</p>
+
 La cuadrícula es parte del diseño de cada app, así que se guarda con su proyecto.
 
 ## Reglas

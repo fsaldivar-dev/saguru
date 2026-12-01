@@ -27,6 +27,10 @@ La lista es de la app elegida. Si eliges otra, la de la anterior se guarda apart
   <img src="../../assets/guia/pantallas/red.jpg" alt="La lista de peticiones y, abajo, la petición y la respuesta lado a lado" width="820">
 </p>
 
+1. Cada petición es una fila. Selecciona una y abajo aparecen, lado a lado, lo que envió la app y lo que
+   contestó el servidor.
+2. **Crear mock** convierte esa respuesta en un mock que puedes cambiar.
+
 ### Leer una petición
 
 Selecciona una y abajo aparecen petición y respuesta lado a lado: cabeceras, parámetros de la query y cuerpo. El
@@ -77,12 +81,25 @@ Debajo de la ruta están todas sus respuestas, a la vista. `+` añade otra. Cada
   <img src="../../assets/guia/pantallas/mocks.jpg" alt="Una ruta con dos respuestas, «disponible» y «agotado», y la segunda abierta en la pestaña Cuerpo" width="820">
 </p>
 
+1. **La ruta:** el método y la dirección que atiende.
+2. **Sus respuestas:** aquí «disponible» (200) y «agotado» (404). `+` añade otra; el círculo verde marca la que
+   da la ruta.
+3. **La respuesta elegida:** su estado, la espera, el nombre y el cuerpo.
+4. **El interruptor** activa o apaga el mock sin borrarlo.
+
 | Pestaña | Qué editas |
 |---|---|
 | **Cuerpo** | El estado (200 OK, 404 Not Found…), la espera en milisegundos, un nombre («pagado», «sin saldo») y el cuerpo. Si el cuerpo es una imagen o un archivo, se muestra y se cambia con **Cambiar archivo…** |
 | **Cabeceras** | Nombre y valor de cada una |
 | **Regla** | Cuándo se da esta respuesta: si la query, una cabecera o el cuerpo de la petición contiene un texto |
 | **Ajustes** | Que esta respuesta sea un fallo de red en vez de una respuesta, y cómo elige la ruta entre las suyas |
+
+Con la respuesta «agotado» puesta como la de la ruta, la siguiente vez que la app pide el producto recibe el 404
+y muestra su pantalla de error, sin tocar el servidor:
+
+<p align="center">
+  <img src="../../assets/guia/pantallas/mock-funcionando.jpg" alt="La app muestra su pantalla de error porque el mock respondió 404" width="820">
+</p>
 
 ### Cuál contesta
 
