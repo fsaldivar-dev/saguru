@@ -907,9 +907,12 @@ struct NetworkView: View {
                     .buttonStyle(.plain)
                 }
             }
-            Spacer()
+            // The filters keep their width: a long notice beside them is what gets cut short.
+            .fixedSize()
+            Spacer(minLength: 0)
             if let problem = model.problem {
-                Text(tr(problem)).font(.callout).foregroundStyle(Color(nsColor: .systemOrange)).lineLimit(1)
+                Text(tr(problem)).font(.callout).foregroundStyle(Color(nsColor: .systemOrange))
+                    .lineLimit(1).truncationMode(.tail).help(tr(problem))
             }
         }
         .padding(.horizontal, 14)

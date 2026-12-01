@@ -748,6 +748,8 @@ static CMSampleBufferRef CopyJPEGSample(NSData *jpeg, int32_t width, int32_t hei
 /// Takes the photo and tells the delegate every step a real capture goes through, in the same order:
 /// some apps wait for the last one before moving on. A delegate written for the photo call of iOS 10
 /// gets its photo the way that call gave it.
+/// The photo is made on the feed's queue and handed over on the main one. An app that puts the photo on screen
+/// straight from the callback, as most do, would otherwise touch its views from a background thread.
 static void Capture(AVCapturePhotoOutput *output, SEL c, AVCapturePhotoSettings *settings, id<AVCapturePhotoCaptureDelegate> delegate) {
     int64_t number = settings.uniqueID;
     dispatch_async(gFeed, ^{
@@ -756,17 +758,19 @@ static void Capture(AVCapturePhotoOutput *output, SEL c, AVCapturePhotoSettings 
         if (gPixels) resolved.size = (CMVideoDimensions){(int32_t)CVPixelBufferGetWidth(gPixels), (int32_t)CVPixelBufferGetHeight(gPixels)};
         photo.jpeg = CopyJPEG();
         NSError *failure = photo.jpeg ? nil : [NSError errorWithDomain:AVFoundationErrorDomain code:AVErrorUnknown userInfo:@{NSLocalizedDescriptionKey: @"Saguru has no picture to give yet."}];
-        if ([delegate respondsToSelector:@selector(captureOutput:willBeginCaptureForResolvedSettings:)]) [delegate captureOutput:output willBeginCaptureForResolvedSettings:resolved];
-        if ([delegate respondsToSelector:@selector(captureOutput:willCapturePhotoForResolvedSettings:)]) [delegate captureOutput:output willCapturePhotoForResolvedSettings:resolved];
-        if ([delegate respondsToSelector:@selector(captureOutput:didCapturePhotoForResolvedSettings:)]) [delegate captureOutput:output didCapturePhotoForResolvedSettings:resolved];
-        SEL old = NSSelectorFromString(@"captureOutput:didFinishProcessingPhotoSampleBuffer:previewPhotoSampleBuffer:resolvedSettings:bracketSettings:error:");
-        if ([delegate respondsToSelector:@selector(captureOutput:didFinishProcessingPhoto:error:)]) [delegate captureOutput:output didFinishProcessingPhoto:photo error:failure];
-        else if ([delegate respondsToSelector:old]) {
-            CMSampleBufferRef sample = CopyJPEGSample(photo.jpeg, resolved.size.width, resolved.size.height);
-            ((void (*)(id, SEL, id, CMSampleBufferRef, CMSampleBufferRef, id, id, NSError *))objc_msgSend)(delegate, old, output, sample, NULL, resolved, nil, failure);
-            if (sample) CFRelease(sample);
-        }
-        if ([delegate respondsToSelector:@selector(captureOutput:didFinishCaptureForResolvedSettings:error:)]) [delegate captureOutput:output didFinishCaptureForResolvedSettings:resolved error:failure];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if ([delegate respondsToSelector:@selector(captureOutput:willBeginCaptureForResolvedSettings:)]) [delegate captureOutput:output willBeginCaptureForResolvedSettings:resolved];
+            if ([delegate respondsToSelector:@selector(captureOutput:willCapturePhotoForResolvedSettings:)]) [delegate captureOutput:output willCapturePhotoForResolvedSettings:resolved];
+            if ([delegate respondsToSelector:@selector(captureOutput:didCapturePhotoForResolvedSettings:)]) [delegate captureOutput:output didCapturePhotoForResolvedSettings:resolved];
+            SEL old = NSSelectorFromString(@"captureOutput:didFinishProcessingPhotoSampleBuffer:previewPhotoSampleBuffer:resolvedSettings:bracketSettings:error:");
+            if ([delegate respondsToSelector:@selector(captureOutput:didFinishProcessingPhoto:error:)]) [delegate captureOutput:output didFinishProcessingPhoto:photo error:failure];
+            else if ([delegate respondsToSelector:old]) {
+                CMSampleBufferRef sample = CopyJPEGSample(photo.jpeg, resolved.size.width, resolved.size.height);
+                ((void (*)(id, SEL, id, CMSampleBufferRef, CMSampleBufferRef, id, id, NSError *))objc_msgSend)(delegate, old, output, sample, NULL, resolved, nil, failure);
+                if (sample) CFRelease(sample);
+            }
+            if ([delegate respondsToSelector:@selector(captureOutput:didFinishCaptureForResolvedSettings:error:)]) [delegate captureOutput:output didFinishCaptureForResolvedSettings:resolved error:failure];
+        });
     });
 }
 static void Prepare(id output, SEL c, NSArray *settings, void (^done)(BOOL, NSError *)) { if (done) dispatch_async(dispatch_get_global_queue(0, 0), ^{ done(YES, nil); }); }
