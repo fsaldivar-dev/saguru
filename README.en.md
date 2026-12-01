@@ -29,40 +29,6 @@
   <img src="assets/red.gif" alt="Saguru unfolds beside the Simulator and captures the app's requests" width="900">
 </p>
 
-## Latest: projects, mocks with several answers, and sharing
-
-<p align="center">
-  <img src="assets/guia/arte/mocks.jpg" alt="One route, several answers" width="900">
-</p>
-
-- **Projects.** Looking at an app is a temporary review: it starts from the defaults and leaves nothing behind. If you work with the app every day, save it as a project, and everything you set up for it (mocks, links, notifications, camera, grid) is kept and comes back when you choose it. Each app has its own; nothing is global.
-- **Mocks like a mock server's.** A route with wildcards (`/users/:id`, `/catalog/*`) and several answers: by rule (on the query, a header or the body), one after another, or at random. An answer can also be the network failing: no connection, timed out, or connection lost.
-- **Scenarios.** "No balance", "server down": a named situation that remembers which mocks are on and what each route answers, one click away.
-- **Sharing a project.** One file for the rest of the team. Before exporting, Saguru shows the tokens and personal data it holds and can swap them for a test token. Your own hook can stop the export.
-- **Camera permission.** Ask, Allow or Never, to test the denied-permission flow in the simulator.
-- **The network, without changing the app.** With the agent inside, the app still decides whether to trust a server, follow a redirect, and which password to give, exactly as without Saguru.
-
-It is all explained step by step in the **[user guide](docs/guia/README.md)** (in Spanish for now).
-
-## A test camera you move by hand
-
-<p align="center">
-  <img src="assets/hero-0.2.en.jpg" alt="Saguru 0.2: several pictures, a gyroscope and zoom" width="900">
-</p>
-
-Testing a capture flow used to mean printing the ID, holding the phone, tilting it, finding the light, and doing it again. With Saguru you do it from your chair, in seconds:
-
-- **One case per picture.** Load the good ID, the thing that is not an ID, and the one that came out cropped. Switch between them with a click (or ⌘1…⌘9) and your app gets it at once, with no relaunch.
-- **A gyroscope on the picture.** The blue ring rotates it, dragging inside tilts it in perspective, and the hub moves it. It is what your hand would do with the phone, only repeatable.
-- **Zoom in or out**, with buttons or a pinch.
-- **A camera that behaves like a phone's.** Preset sizes, YUV frames, rotation and mirroring per connection, and every step of a photo capture. Tested against a real ID-capture flow.
-
-<p align="center">
-  <img src="assets/giroscopio.gif" alt="Switching pictures, then rotating and tilting the ID with the gyroscope while the app receives it live" width="900">
-</p>
-
-> **The first time**, Saguru greets you with a four-step introduction. And when a tool needs room (the network, the log, an app's data), the expand button takes Saguru full screen with the simulator set into one side; reduce it and the simulator goes back where it was.
-
 ## Why Saguru
 
 - **It does not touch your app.** No SDK to integrate and no code to add. What has to live inside the app (network and camera) is loaded only when Saguru launches it, and only in the simulator.
@@ -81,6 +47,8 @@ saguru
 ```
 
 Builds `build/Saguru.app` and links the `saguru` command into `/usr/local/bin` or `~/.local/bin`. Requires macOS 14 or later and Xcode. Once open, a `»` appears beside the Simulator; it has no Dock icon and quits with `saguru quit` or from the panel's `…` menu.
+
+> **The first time**, Saguru greets you with a four-step introduction. And when a tool needs room (the network, the log, an app's data), the expand button takes Saguru full screen with the simulator set into one side; reduce it and the simulator goes back where it was.
 
 ## What it does
 
@@ -104,7 +72,12 @@ Launch the app from Saguru and you see what it prints (`print`, `NSLog`) and the
 
 Pick an image, your Mac's camera, an iPhone, or an Android phone over USB, and your app sees it as its own camera: live preview, frames for Vision and OCR, QR reading, photo capture, front and back cameras, and the system camera screen. Changing the source does not require relaunching the app.
 
-Prepare one case per picture (an ID, something that is not one, a cropped one) and switch between them with a click or ⌘1…⌘9 while the app keeps running. A gyroscope sits on the picture, like the one in a 3D editor: the blue ring rotates it, dragging inside tilts it in perspective, and the hub moves it; zoom is at the bottom. All of it applies to live cameras too.
+Testing a capture flow used to mean printing the ID, holding the phone, tilting it, finding the light, and doing it again. With Saguru you do it from your chair, in seconds:
+
+- **One case per picture.** Load the good ID, the thing that is not an ID, and the one that came out cropped. Switch between them with a click (or ⌘1…⌘9) and your app gets it at once, with no relaunch.
+- **A gyroscope on the picture.** The blue ring rotates it, dragging inside tilts it in perspective, and the hub moves it. It is what your hand would do with the phone, only repeatable.
+- **Zoom in or out**, with buttons or a pinch.
+- **A camera that behaves like a phone's.** Preset sizes, YUV frames, rotation and mirroring per connection, and every step of a photo capture. Tested against a real ID-capture flow.
 
 <p align="center">
   <img src="assets/giroscopio.gif" alt="Several pictures and a gyroscope to rotate and tilt what the app sees" width="820">
@@ -160,7 +133,7 @@ A project is **shared** as a `.saguru` file. Before writing it, Saguru checks wh
 The panel opens on its home page: there you choose the app everything acts on (with search, remembered per simulator) and see its details: version, **build number**, minimum iOS, when it was built, SDK, size and URL schemes. If the Accessibility permission is missing, it asks for it right there and explains what it is for.
 
 <p align="center">
-  <img src="assets/inicio.png" alt="Saguru's home page with the app's details" width="820">
+  <img src="assets/guia/pantallas/inicio-proyecto.jpg" alt="Saguru's home page with the app's details" width="820">
 </p>
 
 ## The CLI

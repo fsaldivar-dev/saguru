@@ -33,54 +33,6 @@ dispositivo real.
   <img src="assets/red.gif" alt="Saguru se despliega junto al Simulador y captura las peticiones de la app" width="900">
 </p>
 
-## Lo más reciente: proyectos, mocks con varias respuestas y compartir
-
-<p align="center">
-  <img src="assets/guia/mocks.jpg" alt="Una ruta con varias respuestas" width="900">
-</p>
-
-- **Proyectos.** Mirar una app es una revisión temporal: empieza por defecto y no deja rastro. Si trabajas con ella
-  a diario, la guardas como proyecto y todo lo que configures para esa app (mocks, enlaces, notificaciones, cámara,
-  cuadrícula) se conserva y vuelve al elegirla. Cada app tiene lo suyo; nada es global.
-- **Mocks como en un servidor de mocks.** Una ruta con comodines (`/users/:id`, `/catalogo/*`) y varias respuestas:
-  por regla (según la query, una cabecera o el cuerpo), una tras otra o al azar. Una respuesta también puede ser la
-  red fallando: sin conexión, tiempo agotado o conexión perdida.
-- **Escenarios.** «Sin saldo», «servidor caído»: una situación con nombre que recuerda qué mocks están activos y qué
-  responde cada ruta, a un clic.
-- **Compartir un proyecto.** Un archivo para el resto del equipo. Antes de exportarlo, Saguru te muestra los tokens
-  y datos personales que lleva y puede cambiarlos por un token de prueba. Admite un hook propio que puede detener
-  la exportación.
-- **Permiso de cámara.** Preguntar, Permitir o Nunca, para probar el flujo de permiso denegado en el simulador.
-- **La red, sin alterar la app.** Con el agente dentro, la app sigue decidiendo si confía en un servidor, si sigue
-  una redirección y qué contraseña da, igual que sin Saguru.
-
-Todo está explicado paso a paso en la **[guía de usuario](docs/guia/README.md)**.
-
-## La cámara de pruebas que mueves con la mano
-
-<p align="center">
-  <img src="assets/hero-0.2.jpg" alt="Saguru 0.2: varias imágenes, giroscopio y zoom" width="900">
-</p>
-
-Probar un flujo de captura siempre fue lo mismo: imprimir la credencial, sostener el teléfono, inclinarlo, buscar
-luz, repetir. Con Saguru lo haces sentado, y en segundos:
-
-- **Un caso por imagen.** Carga la credencial buena, la que no es una credencial y la que salió cortada. Cambias de
-  una a otra con un clic (o ⌘1…⌘9) y tu app la recibe al instante, sin relanzar.
-- **Un giroscopio sobre la imagen.** El anillo azul la gira, arrastrar por dentro la inclina en perspectiva y el
-  centro la mueve. Es lo que haría tu mano con el teléfono, pero repetible.
-- **Zoom para acercarte o alejarte**, con botones o pellizcando.
-- **Una cámara que se comporta como la de un teléfono.** Tamaño del preset, fotogramas en YUV, giro y espejo de cada
-  conexión, y todos los avisos de una foto. Probada con un flujo real de captura de identificaciones.
-
-<p align="center">
-  <img src="assets/giroscopio.gif" alt="Se cambia de imagen y se gira e inclina la credencial con el giroscopio; la app lo recibe en vivo" width="900">
-</p>
-
-> **La primera vez**, Saguru te recibe con una introducción de cuatro pasos. Y cuando una herramienta necesita
-> espacio (la red, el registro, los datos), el botón de ampliar pone a Saguru a pantalla completa con el simulador
-> embebido a un lado; al reducir, el simulador vuelve a su sitio.
-
 ## Por qué Saguru
 
 - **No toca tu app.** No hay SDK que integrar ni código que añadir. Lo que necesita estar dentro de la app (red y
@@ -104,6 +56,10 @@ saguru
 Crea `build/Saguru.app` y enlaza el comando `saguru` en `/usr/local/bin` o `~/.local/bin`. Requiere macOS 14 o
 posterior y Xcode. Al abrirlo aparece un `»` junto al Simulador; no tiene icono en el Dock y se cierra con
 `saguru quit` o desde el menú `…` del panel.
+
+> **La primera vez**, Saguru te recibe con una introducción de cuatro pasos. Y cuando una herramienta necesita
+> espacio (la red, el registro, los datos), el botón de ampliar pone a Saguru a pantalla completa con el simulador
+> embebido a un lado; al reducir, el simulador vuelve a su sitio.
 
 ## Qué hace
 
@@ -136,13 +92,19 @@ ni la app Consola.
 
 Elige una imagen, la cámara de tu Mac, un iPhone o un Android por USB, y tu app la ve como si fuera su cámara: visor
 en vivo, fotogramas para Vision y OCR, lectura de QR, foto, cámara frontal y trasera, y la pantalla de cámara del
-sistema. Cambiar de fuente no requiere relanzar la app. Saguru encuadra la imagen al tamaño que pide tu app, rellenando el cuadro o
-mostrándola completa.
+sistema. Cambiar de fuente no requiere relanzar la app. Saguru encuadra la imagen al tamaño que pide tu app,
+rellenando el cuadro o mostrándola completa.
 
-Prepara un caso por imagen (una identificación, algo que no lo es, una recortada) y cambia de una a otra con un
-clic o con ⌘1…⌘9 mientras la app sigue abierta. Sobre la imagen hay un giroscopio, como el de un editor 3D: el
-anillo azul la gira, arrastrar por dentro la inclina en perspectiva y el centro la mueve; abajo tienes el zoom.
-Todo eso también se aplica a las cámaras en vivo.
+Probar un flujo de captura siempre fue lo mismo: imprimir la credencial, sostener el teléfono, inclinarlo, buscar
+luz, repetir. Con Saguru lo haces sentado, y en segundos:
+
+- **Un caso por imagen.** Carga la credencial buena, la que no es una credencial y la que salió cortada. Cambias de
+  una a otra con un clic (o ⌘1…⌘9) y tu app la recibe al instante, sin relanzar.
+- **Un giroscopio sobre la imagen.** El anillo azul la gira, arrastrar por dentro la inclina en perspectiva y el
+  centro la mueve. Es lo que haría tu mano con el teléfono, pero repetible.
+- **Zoom para acercarte o alejarte**, con botones o pellizcando.
+- **Una cámara que se comporta como la de un teléfono.** Tamaño del preset, fotogramas en YUV, giro y espejo de cada
+  conexión, y todos los avisos de una foto. Probada con un flujo real de captura de identificaciones.
 
 <p align="center">
   <img src="assets/giroscopio.gif" alt="Varias imágenes y un giroscopio para girar e inclinar lo que ve la app" width="820">
@@ -204,13 +166,12 @@ contraseñas, cookies o correos, te los enseña y te deja compartir tal cual o c
 
 ### Un inicio que te dice qué app tienes delante
 
-El panel se abre en el inicio: ahí eliges la app sobre la que actúa todo (con buscador, y se recuerda por simulador),
-ves si es una revisión temporal o un proyecto guardado,
+El panel se abre en el inicio: ahí eliges la app sobre la que actúa todo (con buscador, y se recuerda por simulador)
 y ves su ficha: versión, **número de compilación**, iOS mínimo, cuándo se compiló, SDK, tamaño y esquemas de URL. Si
 falta el permiso de Accesibilidad, lo pide ahí mismo y explica para qué sirve.
 
 <p align="center">
-  <img src="assets/inicio.png" alt="Inicio de Saguru con la ficha de la app" width="820">
+  <img src="assets/guia/pantallas/inicio-proyecto.jpg" alt="Inicio de Saguru con la ficha de la app" width="820">
 </p>
 
 ## El CLI
