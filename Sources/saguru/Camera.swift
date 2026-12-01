@@ -141,14 +141,24 @@ final class CameraModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSam
     init(panel: PanelModel) {
         self.panel = panel
         super.init()
-        images = (UserDefaults.standard.stringArray(forKey: "camera.images") ?? []).map { URL(fileURLWithPath: $0) }
+        loadKept()
+        wantTimer = Timer.scheduledTimer(withTimeInterval: 0.7, repeats: true) { [weak self] _ in self?.readWant() }
+    }
+
+    /// The pictures at hand and the one chosen are the ambiente's: read again when another one is opened.
+    func loadKept() {
+        let kept = Workspace.shared
+        images = (kept.value("camera.images", as: [String].self) ?? []).map { URL(fileURLWithPath: $0) }
             .filter { FileManager.default.fileExists(atPath: $0.path) }
-        if let saved = UserDefaults.standard.string(forKey: "camera.image") {
+        thumbnails = [:]
+        if let saved = kept.value("camera.image", as: String.self) {
             let url = URL(fileURLWithPath: saved)
             if !images.contains(url), FileManager.default.fileExists(atPath: saved) { images.insert(url, at: 0) }
             imageURL = images.contains(url) ? url : images.first
         } else { imageURL = images.first }
-        wantTimer = Timer.scheduledTimer(withTimeInterval: 0.7, repeats: true) { [weak self] _ in self?.readWant() }
+        if imageURL == nil, source == .image { still = nil }
+        loadPermission()
+        renderImage()
     }
 
     // MARK: Permission
@@ -159,7 +169,7 @@ final class CameraModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSam
     private var asks = UInt32(truncatingIfNeeded: Int(Date().timeIntervalSince1970))
 
     func loadPermission() {
-        let saved = UserDefaults.standard.string(forKey: "camera.permission.\(panel.appID)").flatMap(Permission.Choice.init)
+        let saved = Workspace.shared.value("camera.permission.\(panel.appID)", as: String.self).flatMap(Permission.Choice.init)
         let choice = saved ?? .allow
         if choice != permission { permission = choice }
         sendPermission()
@@ -167,7 +177,7 @@ final class CameraModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSam
 
     func setPermission(_ choice: Permission.Choice) {
         guard !panel.appID.isEmpty else { return }
-        UserDefaults.standard.set(choice.rawValue, forKey: "camera.permission.\(panel.appID)")
+        Workspace.shared.set("camera.permission.\(panel.appID)", choice.rawValue)
         permission = choice
         if choice == .ask { asks &+= 1 }
         if let folder = channel?.folder { try? FileManager.default.removeItem(at: folder.appendingPathComponent("auth")) }
@@ -187,7 +197,7 @@ final class CameraModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSam
             guard parts.count == 2, parts[1] == self.asks, self.permission == .ask, self.isActive else { return }
             try? FileManager.default.removeItem(at: file)
             let granted = parts[0] == 1
-            UserDefaults.standard.set((granted ? Permission.Choice.allow : .deny).rawValue, forKey: "camera.permission.\(self.panel.appID)")
+            Workspace.shared.set("camera.permission.\(self.panel.appID)", (granted ? Permission.Choice.allow : .deny).rawValue)
             self.permission = granted ? .allow : .deny
             self.channel?.setPermission(granted ? 0 : 2, asks: self.asks)
             self.panel.say(granted ? "Cámara: permitida en la app" : "Cámara: denegada en la app")
@@ -424,7 +434,7 @@ final class CameraModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSam
     /// Sends this picture from now on, adding it to the ones at hand if it is new.
     func chooseImage(_ url: URL) {
         if !images.contains(url) { images.append(url); saveImages() }
-        UserDefaults.standard.set(url.path, forKey: "camera.image")
+        Workspace.shared.set("camera.image", url.path)
         imageURL = url
         source = .image
         renderImage()
@@ -443,11 +453,11 @@ final class CameraModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSam
         thumbnails[url] = nil
         saveImages()
         guard imageURL == url else { return }
-        if images.isEmpty { UserDefaults.standard.removeObject(forKey: "camera.image"); imageURL = nil }
+        if images.isEmpty { Workspace.shared.set("camera.image", String?.none); imageURL = nil }
         else { chooseImage(images[min(index, images.count - 1)]) }
     }
 
-    private func saveImages() { UserDefaults.standard.set(images.map(\.path), forKey: "camera.images") }
+    private func saveImages() { Workspace.shared.set("camera.images", images.map(\.path)) }
 
     func thumbnail(for url: URL) -> CGImage? {
         if let made = thumbnails[url] { return made }

@@ -155,6 +155,7 @@ struct ToolBar: View {
             RailButton(model: model, symbol: "chevron.left.2", name: tr("Plegar")) { model.openTool = nil }
             contextTools
             Spacer(minLength: 8)
+            WorkspaceChip(model: model)
             RailButton(model: model, symbol: model.expanded ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
                        name: model.expanded ? "Reducir el panel" : tr("Ampliar a pantalla completa"), active: model.expanded) { model.expanded.toggle() }
             menu
@@ -204,6 +205,8 @@ struct ToolBar: View {
                     Text("\(device.udid == model.selected ? "✓ " : "")\(device.name) · \(device.runtime)")
                 }
             }
+            Divider()
+            WorkspaceMenu(model: model)
             Divider()
             Button(model.expanded ? "Reducir el panel" : tr("Ampliar a pantalla completa")) { model.expanded.toggle() }
             Button("Ver la introducción") { model.onboarding = true }

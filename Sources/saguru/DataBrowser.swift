@@ -210,8 +210,8 @@ struct DataForm: View {
     @ObservedObject var model: PanelModel
     @ObservedObject var data: DataModel
     @AppStorage("data.tab") private var tab = Tab.defaults
-    @AppStorage("data.language") private var language = ""
-    @AppStorage("data.region") private var region = ""
+    @Kept("data.language") private var language = ""
+    @Kept("data.region") private var region = ""
     @State private var search = ""
     @State private var newKey = ""
     @State private var newValue = ""

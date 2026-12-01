@@ -172,6 +172,7 @@ private struct AppCard: View {
                             Text(tr(app.bundleID)).font(.callout).foregroundStyle(.secondary).textSelection(.enabled).lineLimit(1).truncationMode(.middle)
                         }
                     }
+                    ProjectCard(model: model)
                     HStack(spacing: 10) {
                         fact("Versión", info.version)
                         fact("Compilación", info.build)

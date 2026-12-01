@@ -157,6 +157,7 @@ private struct Flow: Layout {
 
 struct ContextForm: View {
     @ObservedObject var model: PanelModel
+    @ObservedObject private var workspace = Workspace.shared
     @AppStorage("context.onlyMine") private var onlyMine = true
     @State private var search = ""
     @FocusState private var searching: Bool
@@ -222,6 +223,10 @@ struct ContextForm: View {
                         .font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                 }
                 Spacer(minLength: 0)
+                if Workspace.shared.project(for: app.bundleID) != nil {
+                    Image(systemName: "folder.fill").font(.caption).foregroundStyle(Color(nsColor: .systemBlue))
+                        .help(tr("Proyecto guardado")).accessibilityLabel(tr("Proyecto guardado"))
+                }
                 if chosen { Image(systemName: "checkmark").foregroundStyle(Color(nsColor: .systemBlue)) }
             }
             .padding(.horizontal, 10)
@@ -256,12 +261,12 @@ private struct PushDatum: Identifiable, Codable, Equatable {
 
 struct PushForm: View {
     @ObservedObject var model: PanelModel
-    @AppStorage("push.title") private var title = "Hola"
-    @AppStorage("push.subtitle") private var subtitle = ""
-    @AppStorage("push.body") private var message = tr("Notificación de prueba")
-    @AppStorage("push.badge") private var badge = ""
-    @AppStorage("push.sound") private var sound = true
-    @AppStorage("push.data") private var storedData = "[]"
+    @Kept("push.title") private var title = "Hola"
+    @Kept("push.subtitle") private var subtitle = ""
+    @Kept("push.body") private var message = tr("Notificación de prueba")
+    @Kept("push.badge") private var badge = ""
+    @Kept("push.sound") private var sound = true
+    @Kept("push.data") private var storedData = "[]"
     @State private var data: [PushDatum] = []
     @State private var showJSON = false
     @State private var json = ""
@@ -450,7 +455,7 @@ struct PushForm: View {
 
 struct URLForm: View {
     @ObservedObject var model: PanelModel
-    @AppStorage("url") private var url = ""
+    @Kept("url") private var url = ""
     @FocusState private var typing: Bool
 
     private var trimmed: String { url.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -567,8 +572,8 @@ struct URLForm: View {
 
 struct LocationForm: View {
     @ObservedObject var model: PanelModel
-    @AppStorage("location.lat") private var latitude = "19.4326"
-    @AppStorage("location.lon") private var longitude = "-99.1332"
+    @Kept("location.lat") private var latitude = "19.4326"
+    @Kept("location.lon") private var longitude = "-99.1332"
     @State private var camera = MapCameraPosition.automatic
     @State private var query = ""
     @State private var results: [MKMapItem] = []

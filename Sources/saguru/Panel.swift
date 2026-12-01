@@ -82,6 +82,7 @@ final class PanelController: NSObject, NSApplicationDelegate {
 
         model.restoreInterruptedAppearances()
         model.refreshDevices()
+        _ = model.keptWatch
         let timer = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in self?.step() }
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer

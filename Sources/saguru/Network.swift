@@ -286,14 +286,20 @@ final class NetworkModel: ObservableObject {
     // MARK: Mocks
 
     private var store: URL? {
-        guard !panel.appID.isEmpty, let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-        else { return nil }
-        return support.appendingPathComponent("Saguru/mocks/\(panel.appID)")
+        // With the ambiente in use, or for the review only.
+        panel.appID.isEmpty ? nil : Workspace.shared.folder("mocks/\(panel.appID)")
     }
 
     func bodyFile(of mock: NetMock) -> URL? { store?.appendingPathComponent("\(mock.id).body") }
 
-    /// Mocks are kept per app, on this Mac.
+    /// Another ambiente was opened: its mocks replace the ones at hand.
+    func reloadMocks() {
+        mocksOwner = ""
+        loadMocksIfNeeded()
+        publishMocks()
+    }
+
+    /// Mocks are kept per app, in the ambiente.
     func loadMocksIfNeeded() {
         guard mocksOwner != panel.appID else { return }
         mocksOwner = panel.appID

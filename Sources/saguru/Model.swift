@@ -21,7 +21,10 @@ final class PanelModel: ObservableObject {
     @Published var apps: [SimApp] = []
     /// The app every app-specific action (push, permissions, app data) applies to. Chosen once, in the
     /// context popover, and remembered per simulator.
-    @Published var appID = ""
+    @Published var appID = "" {
+        // The app chosen says what is kept: its project if it was saved as one, and otherwise nothing.
+        didSet { if appID != oldValue { Workspace.shared.use(bundle: appID) } }
+    }
     /// Whether iOS will show a notification sent to `appID`.
     @Published var pushPermission = Simctl.NotificationPermission.unknown
     /// Popover currently open, if any.
@@ -112,6 +115,10 @@ final class PanelModel: ObservableObject {
     /// The network monitor lives in a window of its own; this is whether it is open.
     @Published var networkOpen = false
     private(set) lazy var network = NetworkModel(panel: self)
+    /// Kept for as long as the panel lives: tells it when another ambiente is opened.
+    private(set) lazy var keptWatch = Workspace.shared.$generation.dropFirst().sink { [weak self] _ in
+        DispatchQueue.main.async { self?.reloadKept() }
+    }
     private(set) lazy var camera = CameraModel(panel: self)
     private(set) lazy var console = ConsoleModel(panel: self)
 
@@ -495,11 +502,13 @@ final class PanelModel: ObservableObject {
     /// Deep links saved and recently opened for the active app.
     @Published var favoriteLinks: [String] = []
     @Published var recentLinks: [String] = []
+    /// Recently opened links are for the sitting, not for keeping: they go when Saguru quits or another ambiente opens.
+    private var recentByApp: [String: [String]] = [:]
 
     func loadLinks() {
         let bundleID = appID
-        favoriteLinks = UserDefaults.standard.stringArray(forKey: "links.favorites.\(bundleID)") ?? []
-        recentLinks = UserDefaults.standard.stringArray(forKey: "links.recent.\(bundleID)") ?? []
+        favoriteLinks = Workspace.shared.value("links.favorites.\(bundleID)") ?? []
+        recentLinks = recentByApp[bundleID] ?? []
         guard let app else { links = Simctl.AppLinks(); return }
         DispatchQueue.global(qos: .userInitiated).async {
             let links = Simctl.links(of: app)
@@ -510,12 +519,12 @@ final class PanelModel: ObservableObject {
     func setFavorite(_ url: String, _ on: Bool) {
         favoriteLinks.removeAll { $0 == url }
         if on { favoriteLinks.insert(url, at: 0) }
-        UserDefaults.standard.set(favoriteLinks, forKey: "links.favorites.\(appID)")
+        Workspace.shared.set("links.favorites.\(appID)", favoriteLinks)
     }
 
     func forgetRecent(_ url: String) {
         recentLinks.removeAll { $0 == url }
-        UserDefaults.standard.set(recentLinks, forKey: "links.recent.\(appID)")
+        recentByApp[appID] = recentLinks
     }
 
     func openURL(_ raw: String) {
@@ -528,7 +537,7 @@ final class PanelModel: ObservableObject {
             self.recentLinks.removeAll { $0 == url }
             self.recentLinks.insert(url, at: 0)
             self.recentLinks = Array(self.recentLinks.prefix(8))
-            UserDefaults.standard.set(self.recentLinks, forKey: "links.recent.\(bundleID)")
+            self.recentByApp[bundleID] = self.recentLinks
         }) { try Simctl.openURL($0.udid, url) }
     }
 
@@ -598,10 +607,18 @@ final class PanelModel: ObservableObject {
         }
     }
 
+    /// Another ambiente was opened (or a review started): everything read from the last one is read again.
+    func reloadKept() {
+        recentByApp = [:]
+        loadLinks()
+        statusBar = Workspace.shared.value("statusBar") ?? .catalog
+        camera.loadKept()
+        network.reloadMocks()
+    }
+
     /// The status bar to show while it is overridden (`cleanBar`). Remembered between launches.
     @Published var statusBar: Simctl.StatusBar = {
-        let saved = UserDefaults.standard.data(forKey: "statusBar")
-        return saved.flatMap { try? JSONDecoder().decode(Simctl.StatusBar.self, from: $0) } ?? .catalog
+        Workspace.shared.value("statusBar") ?? .catalog
     }() {
         // Applied from here rather than from the form, so it does not depend on the form being on screen.
         didSet { if statusBar != oldValue { applyStatusBar() } }
@@ -619,7 +636,7 @@ final class PanelModel: ObservableObject {
     /// An edit to the chosen status bar. Sent once the edits pause, so typing the time or dragging the
     /// battery does not send every step.
     func applyStatusBar() {
-        UserDefaults.standard.set(try? JSONEncoder().encode(statusBar), forKey: "statusBar")
+        Workspace.shared.set("statusBar", statusBar)
         guard cleanBar else { return }
         statusBarToken += 1
         let token = statusBarToken
