@@ -400,10 +400,18 @@ final class CameraModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSam
     }
 
     /// The app keeps the pretend camera until its next launch; Saguru just stops asking for it.
+    /// Takes the camera away. An app running with it keeps it until it starts again, so it is launched again
+    /// without: otherwise "Quitar" would leave the app looking at the camera it was just denied.
     func deactivate() {
         if let key { wanted.remove(key) }
+        let inside = panel.agentInside && panel.agentRun?.camera == true
         active = nil
         restart()
+        guard inside else { return }
+        let name = panel.app?.name ?? panel.appID
+        panel.launchWithAgent { failure in
+            if let failure { self.problem = failure } else { self.panel.say(tr("%@ ya no tiene la cámara", name)) }
+        }
     }
 
     // MARK: Sources

@@ -42,7 +42,7 @@ texto y códigos.
 
 - **Cambiar de caso:** un clic en otra imagen, o ⌘1…⌘9. La app sigue abierta y recibe la nueva al instante.
 - **Relanzar** vuelve a lanzar la app con la cámara, para probar desde el arranque.
-- **Quitar** se la retira.
+- **Quitar** se la retira: Saguru relanza la app sin cámara, como en el simulador de siempre.
 
 ### 3. Mueve la imagen como moverías el teléfono
 
