@@ -88,7 +88,7 @@ Testing a capture flow used to mean printing the ID, holding the phone, tilting 
 Plug in a camera, an iPhone or an Android phone while the tool is open and it shows up in the list by itself, marked as new; if the Android phone still has to accept USB debugging, Saguru says so right there.
 
 <p align="center">
-  <img src="assets/camara.gif" alt="The app in the simulator receives a camera and reads a QR code" width="820">
+  <img src="assets/camara.gif" alt="The app in the simulator receives a camera, reads a QR code and takes a photo" width="820">
 </p>
 
 Along the way, Saguru makes Vision read barcodes in the simulator, where by default it returns nothing.

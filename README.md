@@ -119,7 +119,7 @@ permite, porque un iPhone no deja ejecutar nada que no sea una app instalada.
 Si conectas una cámara, un iPhone o un Android con la herramienta abierta, aparece sola en la lista, marcada como nueva; si al Android le falta aceptar la depuración USB, Saguru te lo dice ahí mismo.
 
 <p align="center">
-  <img src="assets/camara.gif" alt="La app del simulador recibe una cámara y lee un QR" width="820">
+  <img src="assets/camara.gif" alt="La app del simulador recibe una cámara, lee un QR y toma una foto" width="820">
 </p>
 
 De paso, Saguru hace que Vision lea códigos de barras en el simulador, donde por defecto no devuelve nada.
