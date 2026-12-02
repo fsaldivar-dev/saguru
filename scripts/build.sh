@@ -58,7 +58,7 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleDevelopmentRegion</key><string>es</string>
   <key>CFBundleLocalizations</key><array><string>es</string><string>en</string><string>zh-Hans</string><string>ja</string></array>
-  <key>CFBundleShortVersionString</key><string>0.4.0</string>
+  <key>CFBundleShortVersionString</key><string>0.5.0</string>
   <key>CFBundleVersion</key><string>1</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>LSUIElement</key><true/>
@@ -72,7 +72,8 @@ PLIST
 # Sign with a development certificate when there is one: macOS ties the Accessibility permission to the
 # signature, and an ad-hoc signature changes on every build, so the permission would be asked for again
 # after each rebuild. Without a certificate it falls back to ad-hoc.
-IDENTITY="$(security find-identity -v -p codesigning 2>/dev/null | awk '/Apple Development/ {print $2; exit}')"
+# SAGURU_SIGN=- forces the ad-hoc signature, for a build that is handed to others: it carries nobody's name.
+IDENTITY="${SAGURU_SIGN:-$(security find-identity -v -p codesigning 2>/dev/null | awk '/Apple Development/ {print $2; exit}')}"
 codesign --force --sign "${IDENTITY:--}" "$APP" >/dev/null 2>&1 || codesign --force --sign - "$APP" >/dev/null 2>&1
 echo "OK  $APP"
 
