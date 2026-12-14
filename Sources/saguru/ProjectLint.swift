@@ -134,13 +134,24 @@ enum ProjectLint {
     /// A header that carries credentials, with them replaced: "Bearer …" keeps its word, a cookie keeps its name.
     static func sanitize(header name: String, value: String) -> String {
         switch name.lowercased() {
-        case "cookie", "set-cookie":
-            // "sid=abc; Path=/" → "sid=saguru-test-token; Path=/"
-            var pieces = value.components(separatedBy: ";")
-            if let first = pieces.first, let equals = first.firstIndex(of: "=") {
-                pieces[0] = String(first[...equals]) + testToken
+        case "cookie":
+            // "sid=abc; theme=dark" → "sid=saguru-test-token; theme=saguru-test-token": every pair is a cookie.
+            return value.components(separatedBy: ";").map(testCookie).joined(separator: ";")
+        case "set-cookie":
+            // "sid=abc; Path=/" → "sid=saguru-test-token; Path=/". The system hands over several Set-Cookie as one,
+            // joined by commas ("sid=abc; Path=/, refresh=def; HttpOnly"), and an Expires date has a comma of its own:
+            // a piece starts a new cookie only when it opens with a name and "=".
+            var cookies: [String] = []
+            for piece in value.components(separatedBy: ",") {
+                let pair = piece.prefix { $0 != ";" }
+                let cookie = pair.firstIndex(of: "=").map { pair[..<$0].trimmingCharacters(in: .whitespaces) } ?? ""
+                if cookies.isEmpty || (!cookie.isEmpty && !cookie.contains(" ")) { cookies.append(piece) } else { cookies[cookies.count - 1] += "," + piece }
             }
-            return pieces.joined(separator: ";")
+            return cookies.map { cookie in
+                var pieces = cookie.components(separatedBy: ";")
+                pieces[0] = testCookie(pieces[0])
+                return pieces.joined(separator: ";")
+            }.joined(separator: ",")
         case "authorization", "proxy-authorization":
             let words = value.split(separator: " ", maxSplits: 1).map(String.init)
             guard words.count == 2 else { return testToken }
@@ -148,6 +159,12 @@ enum ProjectLint {
         case "x-api-key", "x-auth-token": return testToken
         default: return sanitize("\(name): \(value)").dropFirst(name.count + 2).description
         }
+    }
+
+    /// One "name=value" with the value replaced; the name, and the space before it, are kept.
+    private static func testCookie(_ pair: String) -> String {
+        guard let equals = pair.firstIndex(of: "=") else { return pair }
+        return String(pair[...equals]) + testToken
     }
 
     /// Rewrites a project's folder in place with its secrets replaced by test values. Meant for a copy that is
