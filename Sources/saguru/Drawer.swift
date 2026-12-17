@@ -37,7 +37,7 @@ struct DrawerView: View {
 
     @ViewBuilder
     private var content: some View {
-        switch model.openTool {
+        switch model.openTool ?? model.closingTool {
         case .network:
             NetworkView(model: model.network, panel: model, embedded: true)
                 .frame(minWidth: 560, idealWidth: 760)
@@ -60,7 +60,7 @@ struct DrawerView: View {
 
     @ViewBuilder
     private var form: some View {
-        switch model.openTool {
+        switch model.openTool ?? model.closingTool {
         case .push: PushForm(model: model)
         case .camera: CameraForm(model: model, camera: model.camera)
         case .url: URLForm(model: model)

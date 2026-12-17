@@ -141,6 +141,8 @@
 "Colores de esta pantalla · %@": "Colors on this screen · %@",
 "Columnas de maquetación": "Layout columns",
 "Como en una herramienta de diseño: cada caja se mide contra la de al lado, o contra la pared de su contenedor si no tiene vecina. Elige una caja para ver todas sus distancias, y entra en un contenedor para medir lo de dentro. Los contenedores se detectan por su fondo en una captura, con medio punto de margen de error.": "As in a design tool: each box is measured against the one next to it, or against the wall of its container if it has no neighbor. Choose a box to see all its distances, and enter a container to measure what's inside. Containers are detected by their background in a screenshot, with a margin of error of half a point.",
+"Compacta Device Hub para abrir Saguru.": "Make Device Hub compact to open Saguru.",
+"Compacta Device Hub para abrir Saguru. Con el permiso de Accesibilidad lo hace solo.": "Make Device Hub compact to open Saguru. With the Accessibility permission, Saguru does it for you.",
 "Comparar claro y oscuro": "Compare Light and Dark",
 "Compartir con tokens de prueba": "Share with test tokens",
 "Compartir proyecto": "Share project",

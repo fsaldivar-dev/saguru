@@ -144,6 +144,8 @@
 "Colores de esta pantalla · %@": "此屏幕的颜色 · %@",
 "Columnas de maquetación": "布局列",
 "Como en una herramienta de diseño: cada caja se mide contra la de al lado, o contra la pared de su contenedor si no tiene vecina. Elige una caja para ver todas sus distancias, y entra en un contenedor para medir lo de dentro. Los contenedores se detectan por su fondo en una captura, con medio punto de margen de error.": "与设计工具一样：每个方框都与相邻的方框测量间距，没有相邻方框时则与其容器的边缘测量。选取一个方框可查看它的所有间距，进入容器可测量其中的内容。容器是根据截图中的背景检测出来的，误差为半个点。",
+"Compacta Device Hub para abrir Saguru.": "请将 Device Hub 切换为紧凑窗口以打开 Saguru。",
+"Compacta Device Hub para abrir Saguru. Con el permiso de Accesibilidad lo hace solo.": "请将 Device Hub 切换为紧凑窗口以打开 Saguru。授予辅助功能权限后，Saguru 会自动完成。",
 "Comparar claro y oscuro": "比较浅色与深色",
 "Compartir con tokens de prueba": "使用测试令牌共享",
 "Compartir proyecto": "共享项目",

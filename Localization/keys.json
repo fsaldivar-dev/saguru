@@ -152,6 +152,8 @@
 "Colores de esta pantalla · %@",
 "Columnas de maquetación",
 "Como en una herramienta de diseño: cada caja se mide contra la de al lado, o contra la pared de su contenedor si no tiene vecina. Elige una caja para ver todas sus distancias, y entra en un contenedor para medir lo de dentro. Los contenedores se detectan por su fondo en una captura, con medio punto de margen de error.",
+"Compacta Device Hub para abrir Saguru.",
+"Compacta Device Hub para abrir Saguru. Con el permiso de Accesibilidad lo hace solo.",
 "Comparar claro y oscuro",
 "Compartir con tokens de prueba",
 "Compartir proyecto",

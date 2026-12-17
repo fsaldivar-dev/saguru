@@ -35,8 +35,13 @@ final class PanelModel: ObservableObject {
     @Published var pushPermission = Simctl.NotificationPermission.unknown
     /// Popover currently open, if any.
     @Published var openTool: Tool? {
-        didSet { if let openTool { lastTool = openTool } }
+        didSet {
+            if let openTool { lastTool = openTool }
+            closingTool = openTool == nil ? oldValue ?? closingTool : nil
+        }
     }
+    /// The tool still in sight while the panel folds.
+    @Published var closingTool: Tool?
     /// The panel takes the whole screen, for the tools that need room (the network, the log, an app's data).
     @Published var expanded = false
     /// The introduction is showing: the first time, or when asked for from the menu.

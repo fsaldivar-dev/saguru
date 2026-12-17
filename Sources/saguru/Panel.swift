@@ -40,14 +40,55 @@ final class PanelController: NSObject, NSApplicationDelegate {
     private var floating = false
     private var optionWasDown = false
 
+    /// Device Hub shows its large window (list of devices and inspector), which leaves no room for the panel.
+    private var hubLarge = false
+    /// Which windows are large, by number, so macOS is asked once for each.
+    private var knownLarge: [Int: Bool] = [:]
+    /// Until when the panel waits for Device Hub's compact window before unfolding beside it.
+    private var compactDeadline: Date?
+    /// Where Device Hub's compact window was last at rest. It comes back there, so the panel goes straight to
+    /// its place instead of after every frame of Device Hub's own animation.
+    private var restingCompact: SimWindow?
+    /// Tells when Device Hub (the process `watched`) opens a window.
+    private var watcher: AXObserver?
+    private var watched: pid_t = 0
+    /// The window the panel hangs off and since when, to tell one that is still being animated.
+    private var attached = (number: 0, since: Date.distantPast)
+
+    // The panel slides out from behind the Simulator, while the button fades and the tray stretches.
+    /// 0 folded, 1 unfolded.
+    private var reveal: CGFloat = 0
+    private var unfolded = false
+    private var ease: Ease?
+    private var link: CADisplayLink?
+    /// Where each piece ends up.
+    private var drawerRest = NSRect.zero, railRest = NSRect.zero, trayRest = NSRect.zero
+    /// Towards the Simulator from the panel: -1 left, 1 right, 0 when it covers the screen and does not slide.
+    private var slideSide: CGFloat = -1
+
+    private struct Ease {
+        var start: CFTimeInterval?
+        var progress: CGFloat = 0
+        let reveal: CGFloat, tray: NSRect, rail: NSRect?
+    }
+
     private struct SimWindow: Equatable {
         let number: Int
+        let pid: pid_t
+        let isHub: Bool
         /// Device name as the window server reports it ("iPhone 17"); empty if macOS withholds it.
         var title = ""
         /// Top-left origin (what the window server and Accessibility use).
-        let topLeft: CGRect
+        var topLeft: CGRect
         /// Bottom-left origin (what AppKit uses).
-        let frame: CGRect
+        var frame: CGRect
+
+        func placed(like other: SimWindow) -> SimWindow {
+            var copy = self
+            copy.topLeft = other.topLeft
+            copy.frame = other.frame
+            return copy
+        }
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -77,6 +118,8 @@ final class PanelController: NSObject, NSApplicationDelegate {
         backdrop.ignoresMouseEvents = true
         // The tray sits below the docked panel (which itself sits below the device), so it never covers the panel.
         backdrop.level = .normal
+        // Folding and unfolding move these three together (see apply()): macOS adds nothing of its own.
+        [rail, drawer, backdrop].forEach { $0?.animationBehavior = .none }
         // Developer builds lose the Accessibility permission whenever the signature changes, so it is
         // asked for at every launch that does not have it. macOS applies it after a relaunch.
 
@@ -104,12 +147,19 @@ final class PanelController: NSObject, NSApplicationDelegate {
             if sim != nil, !NSApp.isActive {
                 // Keep the rail while one of our own popovers or dialogs is in use.
                 sim = nil
+                rest()
+                attached.number = 0
                 [rail, toast, overlay, handle, drawer, backdrop].forEach { $0?.orderOut(nil) }
                 shownTool = nil
             }
             return
         }
-        let (window, above, anchor, under) = found
+        let (actual, above, anchor, under) = found
+        SimulatorApp.pid = actual.pid
+        if actual.isHub, watched != actual.pid, SimulatorAX.trusted { watch(actual.pid) }
+        let changedWindow = attached.number != 0 && attached.number != actual.number
+        if attached.number != actual.number { attached = (actual.number, Date()) }
+        guard let window = takeTurns(actual) else { return }
         model.simulatorWindow = window.topLeft
         if sim == nil { model.refreshDevices() }
         if window != sim, window.number != sim?.number {
@@ -117,7 +167,7 @@ final class PanelController: NSObject, NSApplicationDelegate {
             // which simulator a window shows to apps with Accessibility (or Screen Recording) permission.
             if !window.title.isEmpty {
                 model.select(windowTitle: window.title)
-            } else if let title = SimulatorAX.window(at: window.topLeft)?.title {
+            } else if let title = SimulatorAX.title(at: actual.topLeft) {
                 model.select(windowTitle: title)
             }
             model.knowsWindowDevice = !window.title.isEmpty || SimulatorAX.trusted
@@ -136,28 +186,183 @@ final class PanelController: NSObject, NSApplicationDelegate {
         if let visible = screen?.visibleFrame, x + size.width > visible.maxX, window.frame.minX - gap - size.width >= visible.minX {
             x = window.frame.minX - gap - size.width
         }
-        let target = NSRect(x: x, y: window.frame.maxY - size.height, width: size.width, height: size.height)
-        if rail.frame != target { rail.setFrame(target, display: true) }
+        let onRight = x >= window.frame.midX
+        let open = model.openTool != nil
+        // Unfolding, the button fades where it was pressed.
+        if !open { railRest = NSRect(x: x, y: window.frame.maxY - size.height, width: size.width, height: size.height) }
+        if open != unfolded {
+            unfolded = open
+            startEase()
+        } else if changedWindow, ease == nil {
+            startEase()
+        }
 
         // Sit directly above the Simulator in the window stack, so other apps cover both together.
         // While the Simulator (or Saguru) is the front app, our windows simply float: nothing is
         // reordered around the user's clicks. Behind another app they drop to the normal level and are
         // tucked just above the Simulator window, so that app covers both together.
         let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
-        let shouldFloat = front == "com.apple.iphonesimulator" || NSApp.isActive
+        let shouldFloat = front.map(SimulatorApp.bundleIDs.contains) == true || NSApp.isActive
         if shouldFloat != floating {
             floating = shouldFloat
             [rail, toast, overlay, handle].forEach { $0?.level = shouldFloat ? .floating : .normal }
         }
         // Unfolded, the panel carries the tools and the button steps aside.
-        if model.openTool != nil {
-            if rail.isVisible { rail.orderOut(nil) }
-        } else {
-            if !rail.isVisible { rail.orderFrontRegardless() }
+        if !open {
+            if !rail.isVisible {
+                rail.alphaValue = 1 - reveal
+                rail.orderFrontRegardless()
+            }
             if !floating, !above.contains(rail.windowNumber) { rail.order(.above, relativeTo: window.number) }
         }
-        followDrawer(window, screen: screen, above: above, anchor: anchor, under: under)
+        followDrawer(window, onRight: onRight, screen: screen, above: above, anchor: anchor, under: under)
         followOverlay(window, isAbove: floating || above.contains(overlay.windowNumber))
+    }
+
+    /// Has macOS tell when Device Hub opens a window, so that the panel moves along with it instead of at the
+    /// next look at the windows, which are few while nothing moves.
+    private func watch(_ pid: pid_t) {
+        if let watcher { CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(watcher), .commonModes) }
+        watched = pid
+        watcher = nil
+        var made: AXObserver?
+        let opened: AXObserverCallback = { _, _, _, me in
+            guard let me else { return }
+            let panel = Unmanaged<PanelController>.fromOpaque(me).takeUnretainedValue()
+            panel.lastChange = Date()
+            panel.follow()
+        }
+        guard AXObserverCreate(pid, opened, &made) == .success, let made else { return }
+        AXObserverAddNotification(made, AXUIElementCreateApplication(pid), kAXWindowCreatedNotification as CFString,
+                                  Unmanaged.passUnretained(self).toOpaque())
+        CFRunLoopAddSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(made), .commonModes)
+        watcher = made
+    }
+
+    /// Device Hub and the panel take turns at being large: when Device Hub grows the panel folds, and when the
+    /// panel unfolds Device Hub goes back to its compact window. Returns the window to lay the panel out beside,
+    /// or nil while waiting for it.
+    private func takeTurns(_ window: SimWindow) -> SimWindow? {
+        guard window.isHub else { return window }
+        let large = isLarge(window)
+        if large != hubLarge {
+            hubLarge = large
+            if large, model.openTool != nil || shownExpanded {
+                model.openTool = nil
+                // The compact window is gone: there is nothing to put back where it was.
+                model.expanded = false
+                shownExpanded = false
+                restoreTo = nil
+            }
+        }
+        guard large else {
+            compactDeadline = nil
+            // Device Hub brings the compact window in with a bounce, and to where it was.
+            guard Date().timeIntervalSince(attached.since) < 0.9 else {
+                restingCompact = window
+                return window
+            }
+            if let resting = restingCompact, Self.close(resting.topLeft, window.topLeft) { return window.placed(like: resting) }
+            return window
+        }
+        guard model.openTool != nil else {
+            compactDeadline = nil
+            return window
+        }
+        if compactDeadline == nil, SimulatorAX.compactHub(at: window.topLeft) {
+            compactDeadline = Date().addingTimeInterval(2)
+        }
+        if let compactDeadline, Date() < compactDeadline {
+            lastChange = Date()
+            return restingCompact.map(window.placed)
+        }
+        // Device Hub stays large (Saguru may not press its button): the panel only unfolds if it fits beside it.
+        let visible = NSScreen.screens.first { $0.frame.intersects(window.frame) }?.visibleFrame ?? window.frame
+        let room = railRest.minX >= window.frame.midX ? visible.maxX - window.frame.maxX : window.frame.minX - visible.minX
+        if room < 606 {
+            model.openTool = nil
+            model.say(SimulatorAX.trusted ? "Compacta Device Hub para abrir Saguru."
+                                          : "Compacta Device Hub para abrir Saguru. Con el permiso de Accesibilidad lo hace solo.")
+        }
+        return window
+    }
+
+    private static func close(_ a: CGRect, _ b: CGRect) -> Bool {
+        abs(a.minX - b.minX) < 60 && abs(a.minY - b.minY) < 60 && abs(a.width - b.width) < 60 && abs(a.height - b.height) < 60
+    }
+
+    // MARK: Folding and unfolding
+
+    /// Starts moving every piece from where it is now to its place.
+    private func startEase() {
+        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return rest() }
+        ease = Ease(reveal: reveal, tray: backdrop.frame, rail: rail.isVisible ? rail.frame : nil)
+        guard link == nil, let screen = rail.screen ?? NSScreen.main else { return }
+        let link = screen.displayLink(target: self, selector: #selector(advance))
+        link.add(to: .main, forMode: .common)
+        self.link = link
+    }
+
+    @objc private func advance(_ link: CADisplayLink) {
+        guard var ease else { return rest() }
+        // Counted from the first frame shown, so that drawing a tool for the first time does not eat into it.
+        let start = ease.start ?? link.timestamp
+        ease.start = start
+        let time = min((link.timestamp - start) / 0.28, 1)
+        ease.progress = 1 - pow(1 - time, 3)
+        reveal = ease.reveal + ((unfolded ? 1 : 0) - ease.reveal) * ease.progress
+        self.ease = ease
+        if time >= 1 { rest() }
+        apply()
+    }
+
+    /// Ends the movement with every piece in its place.
+    private func rest() {
+        ease = nil
+        link?.invalidate()
+        link = nil
+        unfolded = model.openTool != nil
+        reveal = unfolded ? 1 : 0
+    }
+
+    /// Puts the button, the panel and the tray where they belong at this point of the movement.
+    private func apply() {
+        func between(_ from: NSRect, _ to: NSRect) -> NSRect {
+            guard let progress = ease?.progress else { return to }
+            func mix(_ a: CGFloat, _ b: CGFloat) -> CGFloat { (a + (b - a) * progress).rounded() }
+            return NSRect(x: mix(from.minX, to.minX), y: mix(from.minY, to.minY), width: mix(from.width, to.width), height: mix(from.height, to.height))
+        }
+        let railFrame = between(ease?.rail ?? railRest, railRest)
+        if rail.frame != railFrame { rail.setFrame(railFrame, display: true) }
+        if rail.alphaValue != 1 - reveal { rail.alphaValue = 1 - reveal }
+        if reveal >= 1, rail.isVisible { rail.orderOut(nil) }
+
+        if reveal > 0 || unfolded {
+            let frame = drawerRest.offsetBy(dx: ((1 - reveal) * 56 * slideSide).rounded(), dy: 0)
+            if drawer.frame != frame { drawer.setFrame(frame, display: true) }
+            if drawer.alphaValue != reveal { drawer.alphaValue = reveal }
+        } else if drawer.isVisible {
+            drawer.orderOut(nil)
+            model.closingTool = nil
+        }
+
+        let tray = between(ease?.tray ?? trayRest, trayRest)
+        if backdrop.frame != tray { backdrop.setFrame(tray, display: true) }
+    }
+
+    private func isLarge(_ window: SimWindow) -> Bool {
+        guard window.isHub else { return false }
+        if let known = knownLarge[window.number] { return known }
+        // Just opened, Device Hub is busy with its animation and slow to answer: a window this much wider than
+        // the compact one is the large one.
+        if let resting = restingCompact, Date().timeIntervalSince(attached.since) < 0.9,
+           window.topLeft.width > resting.topLeft.width * 1.6 { return true }
+        if let large = SimulatorAX.isHubLarge(at: window.topLeft) {
+            knownLarge[window.number] = large
+            return large
+        }
+        // Without the permission only the size tells: the compact window is little more than the device.
+        return window.topLeft.width >= 700 && window.topLeft.height >= 500
     }
 
     /// The docked panel sits beyond the rail, as tall as the Simulator window, and the tray goes behind all three.
@@ -165,10 +370,9 @@ final class PanelController: NSObject, NSApplicationDelegate {
     /// Where the Simulator's window was (top-left coordinates) before the panel was expanded.
     private var restoreTo: CGPoint?
 
-    private func followDrawer(_ window: SimWindow, screen: NSScreen?, above: Set<Int>, anchor: Int, under: [Int]) {
+    private func followDrawer(_ window: SimWindow, onRight railOnRight: Bool, screen: NSScreen?, above: Set<Int>, anchor: Int, under: [Int]) {
         var docked = false
         let gap: CGFloat = 6
-        let railOnRight = rail.frame.minX >= window.frame.midX
         var united = window.frame
         let visible = screen?.visibleFrame ?? window.frame
         // Only an open panel can be expanded: folded, the Simulator goes back where it was.
@@ -198,10 +402,13 @@ final class PanelController: NSObject, NSApplicationDelegate {
                 let to = onRight ? visible.maxX - 14 : window.frame.minX - gap
                 target = NSRect(x: from, y: visible.minY + 14, width: max(to - from, 320), height: visible.height - 28)
             }
-            if drawer.frame != target {
+            if expanded != shownExpanded, drawer.isVisible, ease == nil {
                 // The change of size is shown as one; following the Simulator's window as it is dragged is not.
-                drawer.setFrame(target, display: true, animate: expanded != shownExpanded && drawer.isVisible)
+                drawer.setFrame(target, display: true, animate: true)
             }
+            drawerRest = target
+            slideSide = expanded ? 0 : (railOnRight ? -1 : 1)
+            apply()
             if model.openTool != shownTool {
                 // Typing in a form needs Saguru to be the active app and the panel its key window.
                 NSApp.activate(ignoringOtherApps: true)
@@ -226,15 +433,16 @@ final class PanelController: NSObject, NSApplicationDelegate {
             // The tray behind both: around the two of them, or the whole screen when expanded.
             united = expanded ? visible.insetBy(dx: 12, dy: 12) : united.union(target)
         } else {
-            if drawer.isVisible { drawer.orderOut(nil) }
-            united = united.union(rail.frame)
+            // Until it is out of sight the panel stays over the tray.
+            docked = drawer.isVisible
+            united = united.union(railRest)
         }
         shownExpanded = expanded
         let changed = model.openTool != shownTool
         shownTool = model.openTool
 
-        let tray = united.insetBy(dx: -8, dy: -8)
-        if backdrop.frame != tray { backdrop.setFrame(tray, display: true) }
+        trayRest = united.insetBy(dx: -8, dy: -8)
+        apply()
         // The tray is the lowest of the lot: under the docked panel, or else just under the Simulator's windows.
         let wanted = docked ? [drawer.windowNumber, backdrop.windowNumber] : [backdrop.windowNumber]
         if !backdrop.isVisible || changed || Array(under.prefix(wanted.count)) != wanted {
@@ -244,7 +452,9 @@ final class PanelController: NSObject, NSApplicationDelegate {
 
     private func followOverlay(_ window: SimWindow, isAbove: Bool) {
         if SimulatorAX.trusted, model.needsOverlay || tick % 60 == 0 {
-            if screenOffset == nil || tick % 30 == 0, let info = SimulatorAX.window(at: window.topLeft) {
+            if !model.needsOverlay {
+                if let title = SimulatorAX.title(at: window.topLeft) { model.select(windowTitle: title) }
+            } else if screenOffset == nil || tick % 30 == 0, let info = SimulatorAX.window(at: window.topLeft) {
                 if tick % 60 == 0 || screenOffset == nil { model.select(windowTitle: info.title) }
                 screenOffset = info.screen.map { $0.offsetBy(dx: -window.topLeft.minX, dy: -window.topLeft.minY) }
             }
@@ -310,7 +520,9 @@ final class PanelController: NSObject, NSApplicationDelegate {
         } else {
             // Beside the button, on the side away from the Simulator.
             let onRight = rail.frame.minX >= (sim?.frame.midX ?? 0)
-            let x = onRight ? rail.frame.maxX + 6 : rail.frame.minX - 6 - size.width
+            var x = onRight ? rail.frame.maxX + 6 : rail.frame.minX - 6 - size.width
+            // Beside a large window there may be no room left on that side.
+            if onRight, let visible = rail.screen?.visibleFrame, x + size.width > visible.maxX { x = rail.frame.minX - 6 - size.width }
             frame = NSRect(x: x, y: rail.frame.midY - size.height / 2, width: size.width, height: size.height)
         }
         if toast.frame != frame { toast.setFrame(frame, display: true) }
@@ -332,16 +544,17 @@ final class PanelController: NSObject, NSApplicationDelegate {
             let owner = window[kCGWindowOwnerName as String] as? String ?? ""
             let title = window[kCGWindowName as String] as? String ?? ""
             // Matched by the process name, which macOS always gives; h > 200 and w > 150 keep it to a device screen.
-            if owner == "Simulator",
+            // Device Hub changes one window for the other by fading the old one: that one no longer counts.
+            if SimulatorApp.names.contains(owner), (window[kCGWindowAlpha as String] as? Double ?? 1) > 0.99, let pid = window[kCGWindowOwnerPID as String] as? pid_t,
                let bounds = window[kCGWindowBounds as String] as? [String: CGFloat],
                let w = bounds["Width"], let h = bounds["Height"], let x = bounds["X"], let y = bounds["Y"], h > 200, w > 150,
                NSScreen.screens.contains(where: { $0.frame.intersects(CGRect(x: x, y: primaryHeight - y - h, width: w, height: h)) }) {
-                let sim = SimWindow(number: number, title: title, topLeft: CGRect(x: x, y: y, width: w, height: h),
+                let sim = SimWindow(number: number, pid: pid, isHub: owner == "Device Hub", title: title, topLeft: CGRect(x: x, y: y, width: w, height: h),
                                     frame: CGRect(x: x, y: primaryHeight - y - h, width: w, height: h))
                 var anchor = number, under: [Int] = [], ownStreak = true
                 for lower in normal[(index + 1)...] {
                     let lowerNumber = lower[kCGWindowNumber as String] as? Int ?? 0
-                    if ownStreak, lower[kCGWindowOwnerName as String] as? String == "Simulator" { anchor = lowerNumber; continue }
+                    if ownStreak, lower[kCGWindowOwnerName as String] as? String == owner { anchor = lowerNumber; continue }
                     ownStreak = false
                     under.append(lowerNumber)
                     if under.count == 2 { break }

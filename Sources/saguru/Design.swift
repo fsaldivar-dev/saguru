@@ -2,6 +2,16 @@ import AppKit
 import ApplicationServices
 import SwiftUI
 
+/// The app that shows the simulators: the Simulator, or Device Hub, which took its place in Xcode 27.
+enum SimulatorApp {
+    /// Process names, as the window server reports them.
+    static let names: Set<String> = ["Simulator", "Device Hub"]
+    static let bundleIDs: Set<String> = ["com.apple.iphonesimulator", "com.apple.dt.Devices"]
+    /// The process whose window the panel is attached to. It comes from the window server: looked up by its
+    /// bundle identifier, Device Hub is found but with -1 as its process.
+    static var pid: pid_t?
+}
+
 /// Reads the Simulator's window through the Accessibility API. Only the design tools need it:
 /// it is the one way to learn exactly where the device screen sits inside the window.
 enum SimulatorAX {
@@ -30,30 +40,69 @@ enum SimulatorAX {
     /// Returns false when Saguru may not, or the window is not there.
     @discardableResult
     static func move(windowAt windowFrame: CGRect, to origin: CGPoint) -> Bool {
-        guard trusted, let app = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.iphonesimulator").first else { return false }
-        let root = AXUIElementCreateApplication(app.processIdentifier)
-        for window in (attribute(root, kAXWindowsAttribute) as? [AXUIElement]) ?? [] {
-            guard let frame = frame(window), abs(frame.minX - windowFrame.minX) < 3, abs(frame.minY - windowFrame.minY) < 3 else { continue }
-            var point = origin
-            guard let value = AXValueCreate(.cgPoint, &point) else { return false }
-            return AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, value) == .success
+        guard let window = element(at: windowFrame) else { return false }
+        var point = origin
+        guard let value = AXValueCreate(.cgPoint, &point) else { return false }
+        return AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, value) == .success
+    }
+
+    /// The Simulator window at `windowFrame` (top-left screen coordinates).
+    private static func element(at windowFrame: CGRect) -> AXUIElement? {
+        guard trusted, let pid = SimulatorApp.pid else { return nil }
+        let windows = (attribute(AXUIElementCreateApplication(pid), kAXWindowsAttribute) as? [AXUIElement]) ?? []
+        return windows.first { window in
+            guard let frame = frame(window) else { return false }
+            return abs(frame.minX - windowFrame.minX) < 3 && abs(frame.minY - windowFrame.minY) < 3
+                && abs(frame.width - windowFrame.width) < 3
+        }
+    }
+
+    /// The device's screen inside a window: a child of the Simulator's windows, some levels down in Device Hub's.
+    static func content(of window: AXUIElement) -> AXUIElement? {
+        var level = [window]
+        for _ in 0..<8 where !level.isEmpty {
+            // Only groups lead to it: the list of devices, the inspector and the toolbar are not gone through.
+            level = level.flatMap { (attribute($0, kAXChildrenAttribute) as? [AXUIElement]) ?? [] }
+                .filter { [kAXGroupRole, kAXSplitGroupRole].contains(attribute($0, kAXRoleAttribute) as? String ?? "") }
+            if let found = level.first(where: { (attribute($0, kAXSubroleAttribute) as? String) == "iOSContentGroup" }) { return found }
+        }
+        return nil
+    }
+
+    // MARK: Device Hub's two windows
+
+    /// Whether the window at `windowFrame` is Device Hub's large one (list of devices and inspector) rather than
+    /// the compact one, with just the device. nil when it cannot be told: no permission, or not there yet.
+    static func isHubLarge(at windowFrame: CGRect) -> Bool? {
+        guard let window = element(at: windowFrame), let name = attribute(window, kAXIdentifierAttribute) as? String else { return nil }
+        return name.contains("DeviceManagementWindow")
+    }
+
+    /// Presses the button of Device Hub's large window that changes it for the compact one.
+    /// Returns false when Saguru may not, or the button is not there. Device Hub takes a while to answer, so it
+    /// is pressed off the main thread: the panel is already moving meanwhile.
+    static func compactHub(at windowFrame: CGRect) -> Bool {
+        guard let window = element(at: windowFrame) else { return false }
+        for bar in (attribute(window, kAXChildrenAttribute) as? [AXUIElement]) ?? []
+            where (attribute(bar, kAXRoleAttribute) as? String) == kAXToolbarRole {
+            for button in (attribute(bar, kAXChildrenAttribute) as? [AXUIElement]) ?? []
+                where (attribute(button, kAXHelpAttribute) as? String)?.localizedCaseInsensitiveContains("compact") == true {
+                DispatchQueue.global(qos: .userInteractive).async { AXUIElementPerformAction(button, kAXPressAction as CFString) }
+                return true
+            }
         }
         return false
     }
 
+    /// Title of the Simulator window at `windowFrame`.
+    static func title(at windowFrame: CGRect) -> String? {
+        element(at: windowFrame).map { (attribute($0, kAXTitleAttribute) as? String) ?? "" }
+    }
+
     /// Title and device-screen rectangle (top-left screen coordinates) of the Simulator window at `windowFrame`.
     static func window(at windowFrame: CGRect) -> (title: String, screen: CGRect?)? {
-        guard trusted, let app = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.iphonesimulator").first
-        else { return nil }
-        let root = AXUIElementCreateApplication(app.processIdentifier)
-        for window in (attribute(root, kAXWindowsAttribute) as? [AXUIElement]) ?? [] {
-            guard let frame = frame(window), abs(frame.minX - windowFrame.minX) < 3, abs(frame.minY - windowFrame.minY) < 3,
-                  abs(frame.width - windowFrame.width) < 3 else { continue }
-            let children = (attribute(window, kAXChildrenAttribute) as? [AXUIElement]) ?? []
-            let content = children.first { (attribute($0, kAXSubroleAttribute) as? String) == "iOSContentGroup" }
-            return ((attribute(window, kAXTitleAttribute) as? String) ?? "", content.flatMap(Self.frame))
-        }
-        return nil
+        guard let window = element(at: windowFrame) else { return nil }
+        return ((attribute(window, kAXTitleAttribute) as? String) ?? "", content(of: window).flatMap(Self.frame))
     }
 }
 

@@ -146,6 +146,8 @@
 "Colores de esta pantalla · %@": "この画面のカラー · %@",
 "Columnas de maquetación": "レイアウト列",
 "Como en una herramienta de diseño: cada caja se mide contra la de al lado, o contra la pared de su contenedor si no tiene vecina. Elige una caja para ver todas sus distancias, y entra en un contenedor para medir lo de dentro. Los contenedores se detectan por su fondo en una captura, con medio punto de margen de error.": "デザインツールと同じように、各ボックスは隣のボックスとの距離を計測し、隣がなければコンテナの端との距離を計測します。ボックスを選択するとすべての距離が表示され、コンテナの中に入ると内側を計測できます。コンテナはキャプチャ上の背景から検出され、誤差は 0.5 ポイントです。",
+"Compacta Device Hub para abrir Saguru.": "Saguru を開くには、Device Hub をコンパクト表示にしてください。",
+"Compacta Device Hub para abrir Saguru. Con el permiso de Accesibilidad lo hace solo.": "Saguru を開くには、Device Hub をコンパクト表示にしてください。アクセシビリティの許可があれば自動で行います。",
 "Comparar claro y oscuro": "ライトとダークを比較",
 "Compartir con tokens de prueba": "テスト用トークンで共有",
 "Compartir proyecto": "プロジェクトを共有",

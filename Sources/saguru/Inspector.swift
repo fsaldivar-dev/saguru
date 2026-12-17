@@ -108,15 +108,13 @@ extension SimulatorAX {
     /// VoiceOver navigates, plus the device screen's rectangle. nil when the window cannot be read (no
     /// permission, or the window is on another desktop: macOS only describes windows on the current one).
     static func tree(at windowFrame: CGRect) -> (nodes: [AXNode], screen: CGRect)? {
-        guard trusted, let app = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.iphonesimulator").first
-        else { return nil }
-        let root = AXUIElementCreateApplication(app.processIdentifier)
+        guard trusted, let pid = SimulatorApp.pid else { return nil }
+        let root = AXUIElementCreateApplication(pid)
         for window in elements(root, kAXWindowsAttribute) {
             let frame = rect(window)
             guard abs(frame.minX - windowFrame.minX) < 3, abs(frame.minY - windowFrame.minY) < 3,
                   abs(frame.width - windowFrame.width) < 3 else { continue }
-            guard let content = elements(window, kAXChildrenAttribute).first(where: { text($0, kAXSubroleAttribute) == "iOSContentGroup" })
-            else { return nil }
+            guard let content = SimulatorAX.content(of: window) else { return nil }
             var nodes: [AXNode] = []
             func walk(_ element: AXUIElement, path: String, depth: Int) {
                 // Runaway trees (web views) are cut off rather than freezing the panel.

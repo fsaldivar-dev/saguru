@@ -23,6 +23,11 @@ saguru
 El panel sigue a la ventana del Simulador cuando la mueves y queda justo debajo de ella, así que la miniatura que el
 Simulador muestra al capturar o grabar la pantalla sigue quedando encima.
 
+Desde Xcode 27, los simuladores se abren en **Device Hub** en vez de en el Simulador, y Saguru se acopla a su ventana
+compacta. Los dos se turnan el espacio: si amplías Device Hub, Saguru se pliega; si despliegas Saguru, Device Hub vuelve
+a su ventana compacta. Para esto último Saguru necesita el permiso de Accesibilidad; sin él, compáctala tú antes de
+desplegarlo.
+
 La primera vez, Saguru te recibe con una introducción de cuatro pasos. Puedes volver a verla en el menú `…` ›
 **Ver la introducción**.
 
