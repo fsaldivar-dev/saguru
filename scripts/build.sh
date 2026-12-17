@@ -58,7 +58,7 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleDevelopmentRegion</key><string>es</string>
   <key>CFBundleLocalizations</key><array><string>es</string><string>en</string><string>zh-Hans</string><string>ja</string></array>
-  <key>CFBundleShortVersionString</key><string>0.5.0</string>
+  <key>CFBundleShortVersionString</key><string>0.5.1</string>
   <key>CFBundleVersion</key><string>1</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>LSUIElement</key><true/>

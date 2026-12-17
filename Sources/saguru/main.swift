@@ -1,7 +1,7 @@
 import AppKit
 import Foundation
 
-let version = "0.4.0"
+let version = "0.5.1"
 let bundleIdentifier = "dev.saguru.app"
 
 let usage = """
@@ -286,7 +286,8 @@ case "panel":
     // a second call reuses the running panel, and permissions belong to Saguru rather than the terminal.
     let executable = URL(fileURLWithPath: Bundle.main.executablePath ?? CommandLine.arguments[0]).resolvingSymlinksInPath()
     let bundle = executable.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-    if bundle.pathExtension == "app", ProcessInfo.processInfo.environment["SAGURU_APP"] == nil {
+    // Opened from Finder (its parent is launchd) it already is that panel: handing over would reach itself and quit.
+    if bundle.pathExtension == "app", getppid() != 1, ProcessInfo.processInfo.environment["SAGURU_APP"] == nil {
         let launcher = Process()
         launcher.executableURL = URL(fileURLWithPath: "/usr/bin/open")
         launcher.arguments = ["-a", bundle.path, "--env", "SAGURU_APP=1"]
